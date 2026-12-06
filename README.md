@@ -14,7 +14,7 @@ The first network is the CNN from the WeatherBench paper: five 5x5 convolutions,
 
 The second model, the stepper, does not jump straight to a lead time. It predicts how the atmosphere changes over 6 hours, and feeding its output back in gives a forecast for any lead time from one network: 12 steps for 3 days, 40 steps for 10 days. It reads 23 fields instead of 2: geopotential, temperature and both wind components at four heights, humidity at three, and the temperature, wind and pressure at the surface. It is also told the time of day, the season, where the land is and how high the terrain is, none of which can be read off the weather itself. The network is a residual network with 8 blocks, 128 channels wide, 2,428,055 parameters. Its last layer starts at zero, so before training it predicts no change, which is the persistence forecast.
 
-A network trained only on single steps falls apart when it is fed its own output, because it has never seen its own mistakes as input. So the stepper trains on single steps first and then on rollouts of 2, 4 and 8 steps. In a rollout every step is compared with what really happened, and the error at the last step is passed back through all the steps before it.
+A network trained only on single steps has never seen its own mistakes as input, so its errors grow faster when it is fed its own output. So the stepper trains on single steps first and then on rollouts of 2, 4 and 8 steps. In a rollout every step is compared with what really happened, and the error at the last step is passed back through all the steps before it.
 
 ## Results
 
@@ -81,9 +81,24 @@ The WeatherBench paper also scores physical forecast models, which solve the equ
 
 The IFS columns are published scores on the original benchmark data, so small gaps mean nothing. Baselines in this repo score about 3 percent lower than published for Z500 and 7 to 8 percent lower for T850. Allowing for that, the stepper is clearly ahead of IFS T42 everywhere, and ahead of IFS T63 on T850 and on Z500 at 3 days, where its error is 14 percent lower. At 5 days its Z500 error is 6 percent lower than IFS T63, which is too close to that margin to call. The operational IFS is well ahead on Z500. On T850 the two look level, but the difference is inside the margin, so the stepper is likely still behind.
 
-The rollout epochs kept improving the forecast after single-step training had levelled off. On the 2016 validation year the 3-day Z500 error stayed between 302 and 314 over the last five single-step epochs, then fell to 230 over the 16 rollout epochs. A run without rollouts is needed to say how much of that is the rollouts and how much is the extra training.
+To measure what rollout training adds, the same network was trained a second time on single steps only. Both runs start from the same weights and use the same data and settings for the same 32 epochs, with the same number of updates and of network steps. Only the rollouts differ.
 
-The stepper trained for 32 epochs on a free Kaggle T4 GPU in 2 hours 34 minutes.
+| Field | Training | 6 hours | 1 day | 3 days | 5 days | 10 days |
+|---|---|---|---|---|---|---|
+| Z500 (m^2/s^2) | with rollouts | 36 | 77 | 230 | 435 | 853 |
+| Z500 (m^2/s^2) | single steps only | 33 | 81 | 260 | 493 | 930 |
+| T850 (K) | with rollouts | 0.40 | 0.69 | 1.27 | 2.05 | 3.65 |
+| T850 (K) | single steps only | 0.38 | 0.70 | 1.42 | 2.30 | 3.89 |
+| T2M (K) | with rollouts | 0.51 | 0.75 | 1.19 | 1.69 | 2.79 |
+| T2M (K) | single steps only | 0.47 | 0.78 | 1.33 | 1.93 | 3.06 |
+
+![How much lower the error is with rollout training than without, at every lead time, for Z500, T850 and T2M](figures/rollout_gain.png)
+
+Rollouts trade a little accuracy on the first step for a lot later on. At 6 hours the single-step network is better on all 23 fields, by 4 to 10 percent, which is the one thing it was trained for. From 1 day on the rollout network is better on all 23, by 9 to 13 percent at 3 and 5 days and still 5 to 12 percent at 10 days. That moves the point where the error reaches weekly climatology from day 7.9 to day 9.0 on Z500, and from day 7.4 to day 8.3 on T850.
+
+It also settles a question the training history left open. Over the 16 rollout epochs the 3-day Z500 error on the 2016 validation year fell from about 310 to 230. The single-step run kept improving over the same epochs too, to 264, so a little under half of that fall comes from the rollouts and the rest from training longer.
+
+The stepper trained for 32 epochs on a free Kaggle T4 GPU in 2 hours 34 minutes, and the run without rollouts in 2 hours 46 minutes.
 
 ## Limitations
 
@@ -91,7 +106,7 @@ The stepper trained for 32 epochs on a free Kaggle T4 GPU in 2 hours 34 minutes.
 - The grid is coarse. One cell is about 600 km wide at the equator, so the model cannot see storms, fronts or anything local.
 - The first network only sees Z500 and T850 and predicts one fixed lead time per trained model.
 - The stepper's scores come from one training run with one random seed. Its validation score was still improving in the last epoch, so a longer run might score better.
-- How much rollout training adds is not measured yet. That needs a run without it.
+- The comparison with and without rollouts is also one run each. Over their first 16 epochs, where the two runs train the same way and differ only in the order of the examples, their 3-day validation errors differ by up to 13 percent from epoch to epoch. The test scores average over far more forecasts, and the gain has the same shape on all 23 fields, but how much it varies from seed to seed is not measured.
 - Both CNNs ran to the 30-epoch limit with the validation loss still falling slowly, so a longer run might score a little better.
 - Training on a laptop GPU is slow, about 2 minutes per epoch for the small CNN.
 
@@ -146,7 +161,11 @@ python scripts/download.py --preset forecast --out data/era5_forecast   # about 
 python scripts/train_stepper.py
 ```
 
-To train it on a free Kaggle GPU, import `notebooks/kaggle_train.ipynb` into Kaggle, set the accelerator to GPU T4 x2, turn the internet on, and choose Save Version > Save & Run All. The run continues with the tab closed.
+To train it on a free Kaggle GPU, import `notebooks/kaggle_train.ipynb` into Kaggle, set the accelerator to GPU T4 x2, turn the internet on, and choose Save Version > Save & Run All. The run continues with the tab closed. Setting `MODE` in its first cell to `"no-rollout"` trains the comparison without rollouts, which on your own machine is:
+
+```
+python scripts/train_stepper.py --phases 1:32 --name stepper-no-rollout
+```
 
 To redraw the charts from the scores in `results/`:
 

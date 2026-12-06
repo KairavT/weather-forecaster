@@ -1,7 +1,7 @@
 """Train the stepping model: single steps first, then longer and longer rollouts.
 
-A network trained only to get the next 6 hours right falls apart when it is fed its own
-output, because it has never seen its own mistakes as input. So after a first phase on single
+A network trained only to get the next 6 hours right has never seen its own mistakes as input,
+so its errors grow faster when it is fed its own output. So after a first phase on single
 steps, training rolls the model forward several steps and compares every one of them with what
 really happened. The error at step 8 then flows back through all 8 steps, which teaches the
 network to make forecasts that stay sensible when they are continued.
