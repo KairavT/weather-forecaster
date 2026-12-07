@@ -1,0 +1,20 @@
+{
+  "Z500": {
+    "persistence_3d": 936.0078547863864,
+    "persistence_5d": 1033.2870672104525,
+    "climatology": 1075.3762379100633,
+    "weekly_climatology": 815.8222003693113
+  },
+  "T850": {
+    "persistence_3d": 4.292918349934261,
+    "persistence_5d": 4.556233730990354,
+    "climatology": 5.512227331884838,
+    "weekly_climatology": 3.5035917980127405
+  },
+  "T2M": {
+    "persistence_3d": 3.004453052754703,
+    "persistence_5d": 3.2706688714084406,
+    "climatology": 6.071395206320519,
+    "weekly_climatology": 3.190524563014609
+  }
+}
