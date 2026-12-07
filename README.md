@@ -18,24 +18,26 @@ A network trained only on single steps has never seen its own mistakes as input,
 
 ## Results
 
-Baselines on the 2017 to 2018 test years, next to the numbers published in the WeatherBench paper (Rasp et al. 2020, Table 2). Lower is better.
+Baselines on the 2017 to 2018 test years, next to the numbers published in the WeatherBench paper (Rasp et al. 2020, Table 2). They are scored twice with the same code: on the WeatherBench 2 copy of ERA5 that the models here use, and on the original WeatherBench files that the paper used. Lower is better.
 
-| Field | Baseline | This repo | Published | Difference |
+| Field | Baseline | WeatherBench 2 data | Original data | Published |
 |---|---|---|---|---|
-| Z500 (m^2/s^2) | persistence 3d | 906 | 936 | -3.2% |
-| Z500 (m^2/s^2) | persistence 5d | 1003 | 1033 | -2.9% |
-| Z500 (m^2/s^2) | climatology | 1058 | 1075 | -1.6% |
-| Z500 (m^2/s^2) | weekly climatology | 795 | 816 | -2.6% |
-| T850 (K) | persistence 3d | 3.92 | 4.23 | -7.2% |
-| T850 (K) | persistence 5d | 4.20 | 4.56 | -7.9% |
-| T850 (K) | climatology | 5.35 | 5.51 | -2.9% |
-| T850 (K) | weekly climatology | 3.26 | 3.50 | -7.0% |
-| T2M (K) | persistence 3d | 2.60 | 3.00 | -13.2% |
-| T2M (K) | persistence 5d | 2.88 | 3.27 | -12.0% |
-| T2M (K) | climatology | 5.89 | 6.07 | -3.0% |
-| T2M (K) | weekly climatology | 2.91 | 3.19 | -8.8% |
+| Z500 (m^2/s^2) | persistence 3d | 906 | 936 | 936 |
+| Z500 (m^2/s^2) | persistence 5d | 1003 | 1033 | 1033 |
+| Z500 (m^2/s^2) | climatology | 1058 | 1075 | 1075 |
+| Z500 (m^2/s^2) | weekly climatology | 795 | 816 | 816 |
+| T850 (K) | persistence 3d | 3.92 | 4.29 | 4.23 |
+| T850 (K) | persistence 5d | 4.20 | 4.56 | 4.56 |
+| T850 (K) | climatology | 5.35 | 5.51 | 5.51 |
+| T850 (K) | weekly climatology | 3.26 | 3.50 | 3.50 |
+| T2M (K) | persistence 3d | 2.60 | 3.00 | 3.00 |
+| T2M (K) | persistence 5d | 2.88 | 3.27 | 3.27 |
+| T2M (K) | climatology | 5.89 | 6.07 | 6.07 |
+| T2M (K) | weekly climatology | 2.91 | 3.19 | 3.19 |
 
-The baselines here come out lower than the published ones, by 2 to 3 percent for Z500 and more for temperature. The likely reason is the data version. This repo uses the WeatherBench 2 copy of ERA5, which averages each coarse cell from the fine grid. The original benchmark interpolated instead, which keeps more small-scale detail and so gives larger errors. The gap is biggest for T2M, the field with the most small-scale detail, which fits that explanation. It is not confirmed yet, see Limitations.
+On the WeatherBench 2 data the baselines come out lower than published, by 2 to 3 percent for Z500 and more for temperature. The reason is the data version. The WeatherBench 2 copy averages each coarse cell over the fine grid, while the original files were interpolated between the nearest points of the fine grid. On the original files the same code reproduces the published numbers: 11 of the 12 match to every digit the paper gives. The twelfth, T850 persistence at 3 days, comes out at 4.29 against a published 4.23. Sampling the test years every hour instead of every 6 hours does not change that, and neither does the paper's other way of averaging the error, so it may be a typo in the paper, but that is a guess.
+
+The original data keeps more small-scale detail, which averaging smooths away. Over the test years it has 1.8 times as much variance as the WeatherBench 2 data at the smallest scales on Z500 (waves that go round the globe 16 to 32 times), 2.8 times on T850 and 3.3 times on T2M, but only 4 to 8 percent more at the largest scales. Small-scale detail is hard to forecast, so every forecast scores worse on the original data, and the field with the most extra detail, T2M, has the largest gaps. The two versions of Z500 also differ from each other by 48 m^2/s^2 RMS, more than the stepper's 6-hour forecast error of 36, so scores on different versions cannot be compared closely, least of all at short lead times.
 
 The first network on the same test years, next to the CNN in the WeatherBench paper and weekly climatology, the strongest baseline above. Each lead time is its own trained network.
 
@@ -102,7 +104,7 @@ The stepper trained for 32 epochs on a free Kaggle T4 GPU in 2 hours 34 minutes,
 
 ## Limitations
 
-- Scores are not exactly comparable to the published WeatherBench table until the data-version explanation above is checked against the original benchmark files.
+- The models are trained and scored on the WeatherBench 2 data only, so their comparison with published models carries the data-version gap measured above. The stepper cannot be scored on the original data: its files have no sea-level pressure, and each multi-level field, such as temperature at all heights, is a separate download of about 27 to 30 GB.
 - The grid is coarse. One cell is about 600 km wide at the equator, so the model cannot see storms, fronts or anything local.
 - The first network only sees Z500 and T850 and predicts one fixed lead time per trained model.
 - The stepper's scores come from one training run with one random seed. Its validation score was still improving in the last epoch, so a longer run might score better.
@@ -113,6 +115,7 @@ The stepper trained for 32 epochs on a free Kaggle T4 GPU in 2 hours 34 minutes,
 ## Files
 
 - `src/weather_forecaster/era5.py` downloads ERA5 channels from the public WeatherBench 2 bucket and reads them back as memory-mapped arrays
+- `src/weather_forecaster/weatherbench1.py` downloads the original WeatherBench files and converts them to the same layout
 - `src/weather_forecaster/metrics.py` latitude-weighted RMSE and anomaly correlation
 - `src/weather_forecaster/baselines.py` persistence and climatology forecasts
 - `src/weather_forecaster/dataset.py` stacks channels and normalizes them for training
@@ -126,14 +129,14 @@ The stepper trained for 32 epochs on a free Kaggle T4 GPU in 2 hours 34 minutes,
 - `scripts/` command-line entry points for downloading, baselines, training and charts
 - `notebooks/colab_train.ipynb` trains the CNN on a free Google Colab GPU
 - `notebooks/kaggle_train.ipynb` trains the stepper on a free Kaggle GPU
-- `tests/` unit tests for the downloader, metrics, baselines, normalization, models, stepper, both training loops, single forecasts and the charts
-- `results/` scores written by the scripts
+- `tests/` unit tests for the downloader, metrics, baselines, normalization, models, stepper, both training loops, single forecasts, the charts and the original data
+- `results/` scores written by the scripts, with those on the original data in `results/weatherbench1/`
 - `figures/` charts and maps drawn from the scores and the trained stepper
 
 ## Tech Stack
 
 - Python, PyTorch
-- NumPy, Zarr, gcsfs
+- NumPy, Zarr, gcsfs, h5py
 - Matplotlib
 - pytest, ruff
 
@@ -165,6 +168,14 @@ To train it on a free Kaggle GPU, import `notebooks/kaggle_train.ipynb` into Kag
 
 ```
 python scripts/train_stepper.py --phases 1:32 --name stepper-no-rollout
+```
+
+To score the baselines on the original WeatherBench files and compare the two data versions (about 5.7 GB downloaded, 1.4 GB kept):
+
+```
+python scripts/download_weatherbench1.py
+python scripts/baselines.py --data data/weatherbench1 --out results/weatherbench1
+python scripts/compare_data_versions.py
 ```
 
 To redraw the charts from the scores in `results/`:

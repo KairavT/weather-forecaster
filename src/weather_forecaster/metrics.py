@@ -57,3 +57,22 @@ def acc(
     covariance = (weights * forecast_anomaly * truth_anomaly).sum()
     scale = np.sqrt((weights * forecast_anomaly**2).sum() * (weights * truth_anomaly**2).sum())
     return float(covariance / scale)
+
+
+def zonal_power(fields: np.ndarray, latitude: np.ndarray) -> np.ndarray:
+    """Variance of fields (..., latitude, longitude) in each east-west wavenumber.
+
+    Wavenumber k is a wave that goes round the globe k times, so high wavenumbers are small
+    scales. Entry k is that wave's share of the variance along each latitude circle, averaged
+    over everything else with the usual latitude weights. The entries add up to the average
+    east-west variance.
+    """
+    fields = np.asarray(fields, dtype=np.float64)
+    n = fields.shape[-1]
+    spectrum = np.abs(np.fft.rfft(fields, axis=-1)) ** 2 / n**2
+    spectrum[..., 1:] *= 2  # each wave appears at +k and -k, except the mean and the shortest
+    if n % 2 == 0:
+        spectrum[..., -1] /= 2
+    weights = latitude_weights(latitude)[:, None]
+    by_latitude = spectrum.reshape(-1, *spectrum.shape[-2:]).mean(axis=0)
+    return (weights * by_latitude).mean(axis=0)
