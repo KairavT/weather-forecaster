@@ -52,3 +52,16 @@ def test_acc_is_one_for_perfect_and_minus_one_for_inverted(truth):
     climatology = np.zeros(SHAPE[1:])
     assert metrics.acc(truth, truth, climatology, LATITUDE) == pytest.approx(1.0)
     assert metrics.acc(-truth, truth, climatology, LATITUDE) == pytest.approx(-1.0)
+
+
+def test_zonal_power_puts_a_wave_at_its_wavenumber_and_adds_up_to_the_variance():
+    latitude = np.array([-45.0, 0.0, 45.0])
+    longitude = np.deg2rad(np.arange(64) * 5.625)
+    wave = 3.0 * np.sin(5 * longitude) + 1.0 * np.cos(32 * longitude)
+    fields = np.broadcast_to(wave, (4, 3, 64))
+    power = metrics.zonal_power(fields, latitude)
+    assert power.shape == (33,)
+    np.testing.assert_allclose(power[5], 4.5)  # a sine of amplitude 3 has variance 9 / 2
+    np.testing.assert_allclose(power[32], 1.0)  # the shortest wave is +1, -1, +1, ...
+    assert np.delete(power, [5, 32]).max() < 1e-20
+    np.testing.assert_allclose(power[1:].sum(), wave.var())
