@@ -206,3 +206,34 @@ The validation scores during training show when the gain appears. For the first 
 Over the 16 rollout epochs the rollout run's error fell from about 310 to 230. The single-step run kept improving over the same epochs too, to 264, so a little under half of that fall comes from the rollouts and the rest from training longer.
 
 The run without rollouts took 2 hours 46 minutes, against 2 hours 34 minutes with them.
+
+## Engineering
+
+- Data: only the channels and years asked for are downloaded, in blocks that line up with the bucket's chunks, so each pressure-level variable is read once for all of its levels. Finished blocks are recorded, so an interrupted download picks up where it stopped, and a channel is listed as available only once all of it is in. The downloader for the original files resumes the same way and checks that every hour of every year is present.
+- Free GPUs: the CNNs trained on Google Colab and the stepper on Kaggle, from notebooks that clone this repository and call the same scripts. Kaggle runs continue with the browser closed.
+- Resuming: training saves its full state after every epoch, and the shuffle depends only on the seed and the epoch, so a resumed run ends with exactly the weights an uninterrupted one would have. A time budget stops training before an epoch that would not finish inside the session limit, so a run always ends with a model.
+- Safe checkpoints: saved models hold only tensors and plain values, so they load with PyTorch's safe loader, which refuses anything that could run code.
+- Tests: 76 pytest tests cover the downloaders, metrics, baselines, normalization, models, rollouts, both training loops, single forecasts, the charts and the original data, on small fake datasets that need no network. ruff checks the style.
+- Reproducibility: every score in `results/` is written by a script and every figure is drawn from those files, and redrawing them gives byte-identical images. The trained stepper, downloaded from Kaggle, reproduces its Kaggle test scores on a laptop to within 0.02 percent.
+
+## Limitations
+
+- The models are trained and scored on the WeatherBench 2 data only, so their comparison with published models carries the data-version gap measured above. The stepper cannot be scored on the original data: its files have no sea-level pressure, and each multi-level field, such as temperature at all heights, is a separate download of about 27 to 30 GB.
+- The grid is coarse. One cell is about 600 km wide at the equator, so the model cannot see storms, fronts or anything local.
+- The stepper gives one forecast with no measure of how sure it is. Trained on squared error, a model like this is rewarded for hedging, which tends to smooth its forecasts at long lead times (Rasp et al. 2024). How much the stepper smooths is not measured here.
+- The stepper's scores come from one training run with one random seed. Its validation score was still improving in the last epoch, so a longer run might score better.
+- The comparison with and without rollouts is also one run each. The test scores average over far more forecasts than one epoch's validation score, and the gain has the same shape on all 23 fields, but how much it varies from seed to seed is not measured.
+- Only RMSE is reported. WeatherBench also uses the anomaly correlation, which `metrics.py` implements but the results here do not include.
+- The first network only sees Z500 and T850 and predicts one fixed lead time per trained network. Both CNNs ran to the 30-epoch limit with the validation loss still falling slowly.
+
+## References
+
+- Bi, K., Xie, L., Zhang, H., Chen, X., Gu, X. and Tian, Q. (2023). Accurate medium-range global weather forecasting with 3D neural networks. Nature 619.
+- Clare, M. C. A., Jamil, O. and Morcrette, C. J. (2021). Combining distribution-based neural networks to predict weather forecast probabilities. Quarterly Journal of the Royal Meteorological Society 147.
+- Hersbach, H. et al. (2020). The ERA5 global reanalysis. Quarterly Journal of the Royal Meteorological Society 146.
+- Lam, R. et al. (2023). Learning skillful medium-range global weather forecasting. Science 382.
+- Rasp, S., Dueben, P. D., Scher, S., Weyn, J. A., Mouatadid, S. and Thuerey, N. (2020). WeatherBench: a benchmark data set for data-driven weather forecasting. Journal of Advances in Modeling Earth Systems 12. [arXiv:2002.00469](https://arxiv.org/abs/2002.00469)
+- Rasp, S. and Thuerey, N. (2021). Data-driven medium-range weather prediction with a Resnet pretrained on climate simulations: a new model for WeatherBench. Journal of Advances in Modeling Earth Systems 13. [arXiv:2008.08626](https://arxiv.org/abs/2008.08626)
+- Rasp, S. et al. (2024). WeatherBench 2: a benchmark for the next generation of data-driven global weather models. Journal of Advances in Modeling Earth Systems 16. [arXiv:2308.15560](https://arxiv.org/abs/2308.15560)
+- Weyn, J. A., Durran, D. R. and Caruana, R. (2020). Improving data-driven global weather prediction using deep convolutional neural networks on a cubed sphere. Journal of Advances in Modeling Earth Systems 12.
+- The WeatherBench leaderboard, [github.com/pangeo-data/WeatherBench](https://github.com/pangeo-data/WeatherBench)
