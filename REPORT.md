@@ -138,3 +138,71 @@ AdamW, with the learning rate rising over the first 500 updates to 1e-3 and then
 After every epoch the model forecasts 3 days ahead from every other 6-hour step of 2016 and is scored on all 23 channels, each in units of its own spread. The weights from the best epoch are kept. For both runs here that was the last epoch, so the validation score was still improving when training ended.
 
 The run took 2 hours 34 minutes on a free Kaggle T4 GPU and used at most 2.98 GB of its memory.
+
+## Results
+
+The stepper on the test years. One trained network gives every lead time, and weekly climatology is the same at all of them.
+
+| Field | 1 day | 3 days | 5 days | 7 days | 10 days | Weekly climatology |
+|---|---|---|---|---|---|---|
+| Z500 (m^2/s^2) | 77 | 230 | 435 | 639 | 853 | 795 |
+| T850 (K) | 0.69 | 1.27 | 2.05 | 2.83 | 3.65 | 3.26 |
+| T2M (K) | 0.75 | 1.19 | 1.69 | 2.21 | 2.79 | 2.91 |
+
+The stepper cuts the first network's Z500 error by 63 percent at 3 days and 41 percent at 5 days, and its T850 error by 52 and 34 percent. It stays ahead of weekly climatology for more than 8 days on Z500 and T850, and for all 10 days on T2M.
+
+![Forecast error at every lead time for the stepper, persistence, weekly climatology and the CNN](figures/lead_time.png)
+
+The same scores at every lead time. Each curve starts at zero because a forecast starts from the true state. The dots mark where the stepper's error reaches weekly climatology: day 9.0 on Z500 and day 8.3 on T850. Persistence zigzags on temperature because a forecast 12 hours ahead compares day with night.
+
+![Maps of Z500 one, three and five days after 17 March 2017, with what happened above and the stepper's forecast below](figures/forecast_z500.png)
+
+One forecast next to what really happened. The maps show how far Z500 is from its usual pattern for the week of the year, which is where the highs and lows are. The start date was not chosen by eye. Forecasts were started every 3 days through 2017 and 2018, 242 in all, and this is the one with the median 5-day error, so it is a typical forecast. After 1 day the forecast is hard to tell from the truth. After 5 days the large features are still in the right places, but their strength and exact position have drifted.
+
+### Against Published Models
+
+The WeatherBench paper and its leaderboard score physical models and other learned models by the same rules. IFS is the model of the European weather centre: operational IFS is its full-resolution forecast, and T63 and T42 are the same model run on coarse grids.
+
+| Model | Kind | Z500 3 days | Z500 5 days | T850 3 days | T850 5 days |
+|---|---|---|---|---|---|
+| Operational IFS | physical, 10 km grid | 154 | 334 | 1.36 | 2.03 |
+| Stepper (this repo) | learned, 5.625 degrees | 230 | 435 | 1.27 | 2.05 |
+| IFS T63 | physical, about 1.9 degrees | 268 | 463 | 1.85 | 2.52 |
+| Rasp and Thuerey 2021 | learned, 5.625 degrees | 268 | 499 | 1.65 | 2.41 |
+| Weyn et al. 2020 | learned, 2 degrees | 373 | 611 | 1.98 | 2.87 |
+| Clare et al. 2021 | learned, 5.625 degrees | 375 | 627 | 2.11 | 2.91 |
+| IFS T42 | physical, about 2.8 degrees | 489 | 743 | 3.09 | 3.83 |
+| WeatherBench CNN | learned, 5.625 degrees | 626 | 757 | 2.87 | 3.37 |
+
+Every row but the stepper is a published score on the original WeatherBench data, so small gaps mean nothing: on the WeatherBench 2 data the baselines score about 3 percent lower on Z500 and 7 to 8 percent lower on T850. Allowing for that:
+
+- The stepper is ahead of every learned model on the leaderboard. The best of them is a ResNet that Rasp and Thuerey pretrained on climate model simulations before training on ERA5. Against it the stepper's error is 14 and 13 percent lower on Z500 at 3 and 5 days, and 23 and 15 percent lower on T850, all beyond the margin.
+- It is clearly ahead of IFS T42 everywhere, and ahead of IFS T63 on T850 and on Z500 at 3 days, where its error is 14 percent lower. At 5 days its Z500 error is 6 percent lower than IFS T63's, too close to the margin to call.
+- The operational IFS is well ahead on Z500. On T850 the two look level, but the difference is inside the margin, so the stepper is likely still behind.
+
+Two things keep this in proportion. The leaderboard has not been updated since November 2021. The learned forecasters that came later, such as Pangu-Weather (Bi et al. 2023) and GraphCast (Lam et al. 2023), beat the operational IFS on most scores on a 0.25 degree grid, and they are scored on WeatherBench 2 instead. And several things differ between the stepper and the older learned models, such as which fields go in, whether the model steps or jumps straight to the lead time, and what extra inputs it gets. This repo measures only one of them, rollout training, in the next section.
+
+## What Rollout Training Adds
+
+To measure what rollout training adds, the same network was trained a second time on single steps only (`--phases 1:32`). Both runs start from the same weights and use the same data and settings for 32 epochs, with the same 844 updates per epoch and the same 64 network steps per update. Apart from the rollouts, only the order of the examples differs.
+
+| Field | Training | 6 hours | 1 day | 3 days | 5 days | 10 days |
+|---|---|---|---|---|---|---|
+| Z500 (m^2/s^2) | with rollouts | 36 | 77 | 230 | 435 | 853 |
+| Z500 (m^2/s^2) | single steps only | 33 | 81 | 260 | 493 | 930 |
+| T850 (K) | with rollouts | 0.40 | 0.69 | 1.27 | 2.05 | 3.65 |
+| T850 (K) | single steps only | 0.38 | 0.70 | 1.42 | 2.30 | 3.89 |
+| T2M (K) | with rollouts | 0.51 | 0.75 | 1.19 | 1.69 | 2.79 |
+| T2M (K) | single steps only | 0.47 | 0.78 | 1.33 | 1.93 | 3.06 |
+
+![How much lower the error is with rollout training than without, at every lead time, for Z500, T850 and T2M](figures/rollout_gain.png)
+
+Rollouts trade a little accuracy on the first step for a lot later on. At 6 hours the rollout network's error is 3 to 10 percent higher on all 23 fields: the single-step network is better at the one thing it was trained for. From 1 day on the rollout network's error is lower on all 23, by 9 to 13 percent at 3 and 5 days and still by 5 to 12 percent at 10 days. That moves the point where the error reaches weekly climatology from day 7.9 to day 9.0 on Z500 and from day 7.4 to day 8.3 on T850. On T2M the single-step network reaches it at day 9.0, while the rollout network stays ahead for all 10 days.
+
+![Z500 error 3 days ahead on the 2016 validation year after every epoch, for the runs with and without rollouts](figures/training_history.png)
+
+The validation scores during training show when the gain appears. For the first 16 epochs the two runs train the same way and differ only in the order of the examples, yet their 3-day Z500 errors differ by up to 13 percent from epoch to epoch, so one epoch's score says little. Over the 2-step phase the rollout run pulls ahead and then falls level again. From epoch 24, the second epoch of 4-step rollouts, it is ahead after every epoch, and the gap is widest at the end, 230 against 264.
+
+Over the 16 rollout epochs the rollout run's error fell from about 310 to 230. The single-step run kept improving over the same epochs too, to 264, so a little under half of that fall comes from the rollouts and the rest from training longer.
+
+The run without rollouts took 2 hours 46 minutes, against 2 hours 34 minutes with them.
