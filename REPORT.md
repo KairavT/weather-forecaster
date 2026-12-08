@@ -2,6 +2,16 @@
 
 This is the full write-up of the project: what was built, why each part is the way it is, and what the results show. The README has the short version.
 
+## Summary
+
+A residual network with 2.4 million parameters learns to move the global atmosphere forward 6 hours at a time, from 37 years of ERA5 data on a 5.625 degree grid. It trained in 2 hours 34 minutes on one free Kaggle GPU, and the one trained network forecasts every lead time out to 10 days.
+
+On the WeatherBench test years, 2017 and 2018, its error on Z500 is 230 m^2/s^2 at 3 days and 435 at 5 days, 63 and 43 percent lower than the CNN in the WeatherBench paper. It stays ahead of weekly climatology, the strongest forecast that uses no model, for 9.0 days on Z500, 8.3 days on T850 and all 10 days on T2M.
+
+Against published scores on the same benchmark, its 3-day and 5-day errors are lower than those of every learned model on the original WeatherBench leaderboard, by 13 to 23 percent against the best of them. It is also ahead of IFS T63, a physical weather model on a grid about three times finer, everywhere except Z500 at 5 days, which is too close to call. The full-resolution forecast of the European weather centre is still well ahead on Z500.
+
+Two side studies back these numbers up. Training the same network without rollouts, with the compute matched, shows what rollout training adds: with rollouts the error is 3 to 10 percent higher at 6 hours but 9 to 13 percent lower at 3 and 5 days. And scoring the baselines on the original WeatherBench files reproduces 11 of the paper's 12 published baseline numbers exactly, which explains why scores on the newer copy of the data used here come out lower than published.
+
 ## The Task
 
 A weather forecast starts from the best estimate of the atmosphere now and predicts how it will change. Weather centres do this by solving the equations of fluid motion on supercomputers. Since 2023, networks trained on past weather have beaten the best of those models on most scores, but they run on grids 0.25 degrees wide and train for weeks on many accelerators: GraphCast trained for about four weeks on 32 TPUs (Lam et al. 2023). This project asks how good a forecast can get on one free GPU, which means a much coarser grid.
