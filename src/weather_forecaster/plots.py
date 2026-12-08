@@ -346,3 +346,84 @@ def rollout_gain_chart(lead_hours: list[int], gains: dict[str, list[float]]) -> 
         labelcolor=SECONDARY_INK,
     )
     return figure
+
+
+def training_history_chart(
+    histories: dict[str, list[float]], phases: list[tuple[int, int]], *, subtitle: str
+) -> Figure:
+    """Validation error after every epoch, one line per training run.
+
+    histories maps a run's name to its error after each epoch, the run the chart is about
+    first. phases are that run's (rollout length, epochs) in training order. They are marked
+    along the top, so a drop in the error can be lined up with a change in the training.
+    """
+    if len(histories) > len(FIELD_COLOURS):
+        raise ValueError(f"at most {len(FIELD_COLOURS)} runs fit on one chart")
+    figure = Figure(figsize=(7.6, 4.6), dpi=200, facecolor=SURFACE)
+    axes = figure.add_axes([0.085, 0.13, 0.715, 0.53])
+    _style_axes(axes)
+
+    values = np.array([v for history in histories.values() for v in history])
+    low, high = values.min(), values.max()
+    pad = 0.06 * (high - low or 1.0)
+    longest = max(len(history) for history in histories.values())
+    axes.set_xlim(0.5, longest + 0.5)
+    axes.set_ylim(low - pad, high + pad)
+    axes.xaxis.set_major_locator(MaxNLocator(nbins=8, integer=True))
+    axes.yaxis.set_major_locator(MaxNLocator(nbins=5, steps=[1, 2, 2.5, 5, 10]))
+    axes.yaxis.set_major_formatter(FuncFormatter(lambda value, _: f"{value:,.10g}"))
+    axes.set_xlabel("Epoch", color=MUTED, fontsize=9.5, family=FONTS, labelpad=6)
+    for label in (*axes.get_xticklabels(), *axes.get_yticklabels()):
+        label.set_family(FONTS)
+
+    # a hairline where the rollout length changes, and the length above each phase
+    first = 1
+    for horizon, epochs in phases:
+        last = first + epochs - 1
+        if first > 1:
+            axes.axvline(first - 0.5, color=AXIS, linewidth=1, zorder=1)
+        name = "single steps" if horizon == 1 else f"{horizon} steps"
+        _text(
+            axes,
+            (first + last) / 2,
+            1.03,
+            name,
+            transform=axes.get_xaxis_transform(),
+            ha="center",
+            va="bottom",
+            fontsize=9.5,
+        )
+        first = last + 1
+
+    for (name, history), colour in zip(histories.items(), FIELD_COLOURS):
+        epochs = np.arange(1, len(history) + 1)
+        axes.plot(epochs, history, color=colour, linewidth=2, solid_capstyle="round", label=name)
+        _dot(axes, epochs[-1], history[-1], colour, size=8)
+    # names go at the line ends only where they cannot be confused; the legend always has them
+    ends = np.array([history[-1] for history in histories.values()])
+    if len(ends) == 1 or np.diff(np.sort(ends)).min() > 0.06 * (high - low + 2 * pad):
+        for (name, history), end in zip(histories.items(), ends):
+            label = f"{name}, {end:,.0f}"
+            _text(axes, len(history) + 0.9, end, label, va="center", clip_on=False)
+
+    _text(
+        figure,
+        0.085,
+        0.925,
+        "Validation error during training",
+        fontsize=14,
+        color=INK,
+        weight="bold",
+    )
+    _text(figure, 0.085, 0.885, subtitle, fontsize=10.5, va="top")
+    axes.legend(
+        loc="lower left",
+        bbox_to_anchor=(-0.012, 1.1),
+        ncols=len(histories),
+        frameon=False,
+        handlelength=1.8,
+        columnspacing=1.8,
+        prop={"family": FONTS, "size": 10},
+        labelcolor=SECONDARY_INK,
+    )
+    return figure

@@ -8,6 +8,7 @@ from weather_forecaster.plots import (
     forecast_maps,
     lead_time_chart,
     rollout_gain_chart,
+    training_history_chart,
 )
 
 
@@ -79,3 +80,23 @@ def test_rollout_gain_chart_draws_one_line_per_field(tmp_path):
 def test_rollout_gain_chart_refuses_more_fields_than_colours():
     with pytest.raises(ValueError, match="at most"):
         rollout_gain_chart([6], {name: [1.0] for name in "ABCD"})
+
+
+def test_training_history_chart_marks_each_phase_and_draws_each_run(tmp_path):
+    histories = {"With": [5.0, 4.0, 3.0, 2.5, 2.0], "Without": [5.0, 4.2, 3.6, 3.3, 3.1]}
+    figure = training_history_chart(histories, [(1, 2), (2, 2), (4, 1)], subtitle="error")
+    (axes,) = figure.axes
+    assert [line.get_label() for line in axes.get_lines() if line.get_label() in histories] == [
+        "With",
+        "Without",
+    ]
+    assert [text.get_text() for text in axes.texts][:3] == ["single steps", "2 steps", "4 steps"]
+    # a line between phases, so two lines for three phases
+    assert sum(line.get_xdata()[0] in (2.5, 4.5) for line in axes.get_lines()) == 2
+    figure.savefig(tmp_path / "history.png")
+    assert (tmp_path / "history.png").stat().st_size > 10_000
+
+
+def test_training_history_chart_refuses_more_runs_than_colours():
+    with pytest.raises(ValueError, match="at most"):
+        training_history_chart({name: [1.0] for name in "ABCD"}, [(1, 1)], subtitle="")
