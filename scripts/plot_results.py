@@ -1,4 +1,4 @@
-"""Draw the figures in the README from the scores in results/.
+"""Draw the result figures from the scores in results/.
 
     uv run python scripts/baselines.py
     uv run python scripts/plot_results.py
@@ -12,7 +12,12 @@ from pathlib import Path
 
 import numpy as np
 
-from weather_forecaster.plots import Panel, lead_time_chart, rollout_gain_chart
+from weather_forecaster.plots import (
+    Panel,
+    lead_time_chart,
+    rollout_gain_chart,
+    training_history_chart,
+)
 
 # short name -> (channel, panel title)
 FIELDS = {
@@ -73,6 +78,18 @@ def main() -> None:
             gains[short] = (100 * (1 - ratio)).tolist()
         path = args.out / "rollout_gain.png"
         rollout_gain_chart(stepper["lead_hours"], gains).savefig(path)
+        print(f"wrote {path}")
+
+        histories = {
+            label: [epoch["validation_rmse"]["geopotential_500"] for epoch in run["history"]]
+            for label, run in (("With rollouts", stepper), ("Single steps only", without))
+        }
+        subtitle = (
+            "Z500 error 3 days ahead on the 2016 validation year, in m²/s², after every\n"
+            "epoch. Along the top, the rollout length the first run trains on."
+        )
+        path = args.out / "training_history.png"
+        training_history_chart(histories, stepper["phases"], subtitle=subtitle).savefig(path)
         print(f"wrote {path}")
 
 
