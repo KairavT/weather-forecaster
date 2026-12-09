@@ -3,6 +3,8 @@ data/
 runs/
 checkpoints/
 *.pt
+# except the trained stepper the live forecast runs
+!models/stepper.pt
 *.zip
 .ipynb_checkpoints/
 
