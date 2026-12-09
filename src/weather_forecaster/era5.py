@@ -21,7 +21,7 @@ import zarr
 REMOTE_URL = (
     "gs://weatherbench2/datasets/era5/1959-2023_01_10-6h-64x32_equiangular_conservative.zarr"
 )
-EPOCH = np.datetime64("1959-01-01T00", "h")  # the remote time axis counts hours from here
+EPOCH = np.datetime64("1959-01-01T00", "h")  # where a time axis without units counts from
 STEP_HOURS = 6
 
 
@@ -80,8 +80,19 @@ def open_remote(url: str = REMOTE_URL) -> zarr.Group:
 
 
 def remote_times(remote: zarr.Group) -> np.ndarray:
-    """The remote time axis as datetime64[h]."""
-    return EPOCH + remote["time"][:].astype("timedelta64[h]")
+    """The remote time axis as datetime64[h].
+
+    Stores count hours from different dates, which the units attribute names, like
+    "hours since 2016-01-01". Without units, the count starts at EPOCH.
+    """
+    time = remote["time"]
+    epoch = EPOCH
+    if units := time.attrs.get("units"):
+        unit, _, since = units.partition(" since ")
+        if unit != "hours" or not since:
+            raise ValueError(f"expected a time axis in hours since a date, got {units!r}")
+        epoch = np.datetime64(since.strip().replace(" ", "T"), "h")
+    return epoch + time[:].astype("timedelta64[h]")
 
 
 def time_range(times: np.ndarray, start: str, end: str) -> tuple[int, int]:

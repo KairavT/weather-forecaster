@@ -2,13 +2,20 @@
 
     uv run python scripts/download.py --preset baselines
 
+Other stores in the bucket with the same layout work too, such as the starting states of the
+European weather centre's operational forecasts:
+
+    uv run python scripts/download.py --preset forecast --start 2017-01-01T00 \
+        --end 2018-12-31T18 --out data/hres_t0_test --no-static --url \
+        gs://weatherbench2/datasets/hres_t0/2016-2022-6h-64x32_equiangular_conservative.zarr
+
 Safe to interrupt: finished blocks are skipped when the command is run again.
 """
 
 import argparse
 from pathlib import Path
 
-from weather_forecaster.era5 import PRESETS, STATIC_FIELDS, download
+from weather_forecaster.era5 import PRESETS, REMOTE_URL, STATIC_FIELDS, download
 
 
 def main() -> None:
@@ -22,13 +29,16 @@ def main() -> None:
     parser.add_argument("--start", default="1979-01-01T00", help="first time step, inclusive")
     parser.add_argument("--end", default="2020-12-31T18", help="last time step, inclusive")
     parser.add_argument("--out", type=Path, default=Path("data/era5_64x32"))
+    parser.add_argument("--url", default=REMOTE_URL, help="the Zarr store to download from")
+    parser.add_argument("--no-static", action="store_true", help="skip the fixed maps")
     args = parser.parse_args()
     download(
         PRESETS[args.preset],
         args.start,
         args.end,
         args.out,
-        static=STATIC_FIELDS.get(args.preset, []),
+        static=[] if args.no_static else STATIC_FIELDS.get(args.preset, []),
+        url=args.url,
     )
 
 
