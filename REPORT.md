@@ -12,7 +12,7 @@ Against published scores on the same benchmark, its 3-day and 5-day errors are l
 
 Two side studies back these numbers up. Training the same network without rollouts, with the compute matched, shows what rollout training adds: with rollouts the error is 3 to 10 percent higher at 6 hours but 9 to 13 percent lower at 3 and 5 days. And scoring the baselines on the original WeatherBench files reproduces 11 of the paper's 12 published baseline numbers exactly, which explains why scores on the newer copy of the data used here come out lower than published.
 
-The same network also runs as a live daily forecast. It starts from the European weather centre's free open data, regridded exactly the way the training data was made, and its maps are published every day with GitHub Pages and scored as the days they forecast arrive.
+The same network also runs as a live daily forecast. It starts from the European weather centre's free open data, regridded exactly the way the training data was made, and its maps are published every day with GitHub Pages and scored as the days they forecast arrive. Started from that analysis instead of ERA5, its error over the test years is 1 to 6 percent higher at 1 day and under 1 percent higher from 3 days on.
 
 ## The Task
 
@@ -234,6 +234,23 @@ The fields then go from 721 x 1440 points to the model's 32 x 64 cells. `regrid.
 This has to match how the training data was made, or the model would start from data unlike anything it learned from. WeatherBench 2 keeps ERA5 on the 0.25 degree grid as well, so `check_regridding.py` regrids one time step of it and compares the result with the 64 x 32 copy the stepper trained on. On all 23 fields and both fixed maps, the RMS difference is at most 1.5 parts in 100,000 of the field's spread, and a few parts in a million for most. That is the rounding of 32-bit numbers, so the method is the same.
 
 Before forecasting, `check_state` compares every field with the training data and refuses one that looks wrong, such as geopotential height in metres where geopotential is expected. A mistake like that would still produce a forecast, just a wrong one.
+
+### Starting From the Operational Analysis
+
+The analysis is not ERA5. It comes from a newer and finer version of the centre's model, with different observations, so even after the same regridding the two disagree. Over the test years their Z500 differs by 24 m^2/s^2 RMS, about two thirds of the stepper's 6-hour forecast error. The stepper never saw a starting state like that in training.
+
+WeatherBench 2 keeps the operational analyses for 2016 to 2022 on the same 64 x 32 grid, so `score_operational_start.py` measures what this costs. Like the live forecast, it starts the stepper at 00 UTC on every day of 2017 and 2018, once from the operational analysis and once from ERA5, and scores both against ERA5. The analysis is missing geopotential at 850 hPa at 75 time steps, which are skipped, so 708 forecasts remain.
+
+| Field | Started from | 1 day | 3 days | 5 days | 10 days |
+|---|---|---|---|---|---|
+| Z500 (m^2/s^2) | ERA5 | 76 | 229 | 434 | 853 |
+| Z500 (m^2/s^2) | operational analysis | 79 | 231 | 436 | 851 |
+| T850 (K) | ERA5 | 0.69 | 1.27 | 2.05 | 3.65 |
+| T850 (K) | operational analysis | 0.72 | 1.28 | 2.06 | 3.65 |
+| T2M (K) | ERA5 | 0.76 | 1.19 | 1.68 | 2.77 |
+| T2M (K) | operational analysis | 0.80 | 1.19 | 1.68 | 2.77 |
+
+The cost fades fast. Started from the operational analysis, the error is 1 to 6 percent higher at 1 day across the 23 fields, and under 1 percent on every field from 3 days on. The gap between the two starting states is small next to the errors the forecast builds up by itself, so the live forecast should score about as well as the test years. Part of the early gap is not the forecast's doing at all: the scores are against ERA5, which the operational analysis never matched exactly.
 
 ### Keeping Score
 

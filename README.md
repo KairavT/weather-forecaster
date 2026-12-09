@@ -52,6 +52,8 @@ The stepper also forecasts the real weather every day. A GitHub Actions job take
 
 The model learned from ERA5, so the live data has to look like it. The regridding averages each coarse cell over the fine grid, the way WeatherBench 2 made the training data, and on a time step of ERA5 it reproduces their 64 x 32 copy to within 1.5 parts in 100,000 on every field.
 
+The weather centre's analysis is not the same as ERA5, which the model trained on. Started from it at 00 UTC on every day of 2017 and 2018 and scored against ERA5, the stepper's error is 1 to 6 percent higher at 1 day than when started from ERA5, and under 1 percent higher from 3 days on, so the live forecast should be about as good as the test years.
+
 ## Limitations
 
 - The models are trained and scored on the WeatherBench 2 copy of the data, so comparisons with published models carry a gap of a few percent between the two data versions, which the report measures.
@@ -151,6 +153,13 @@ To check the regridding against the WeatherBench 2 copy of ERA5 (about 220 MB do
 
 ```
 python scripts/check_regridding.py
+```
+
+To measure what starting from the operational analysis instead of ERA5 costs (0.5 GB downloaded, about 5 minutes on a laptop GPU, needs the trained stepper and the test years of its 23 fields):
+
+```
+python scripts/download.py --preset forecast --start 2017-01-01T00 --end 2018-12-31T18 --out data/hres_t0_test --no-static --allow-missing --url gs://weatherbench2/datasets/hres_t0/2016-2022-6h-64x32_equiangular_conservative.zarr
+python scripts/score_operational_start.py --model runs/stepper/model.pt
 ```
 
 To make today's live forecast and its page in `site/` (about 15 MB downloaded, under a minute on a CPU):
