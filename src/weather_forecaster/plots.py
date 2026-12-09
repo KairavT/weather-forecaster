@@ -229,11 +229,7 @@ def forecast_maps(
     the land-sea mask, which draws the coastlines.
     """
     columns = len(headings)
-    levels = band * (np.arange(-5, 5) + 0.5)
-    colours = ListedColormap([*BELOW[1:], NEUTRAL, *ABOVE[:-1]]).with_extremes(
-        under=BELOW[0], over=ABOVE[-1]
-    )
-    norm = BoundaryNorm(levels, colours.N)
+    levels, colours, norm = _difference_scale(band)
     east, coast = atlantic_view(longitude, land)
 
     figure = Figure(figsize=(10.8, 5.5), dpi=200, facecolor=SURFACE)
@@ -243,19 +239,9 @@ def forecast_maps(
     for row, (maps, name) in enumerate(((truth, "What happened"), (forecast, "Forecast"))):
         for column in range(columns):
             axes = figure.add_subplot(grid[row, column])
-            _, field = atlantic_view(longitude, maps[column])
-            filled = axes.contourf(
-                east, latitude, field, levels=levels, cmap=colours, norm=norm, extend="both"
+            filled = _draw_map(
+                axes, longitude, latitude, maps[column], east, coast, levels, colours, norm
             )
-            axes.contour(east, latitude, coast, levels=[0.5], colors=COAST, linewidths=0.55)
-            axes.set_aspect("equal")
-            axes.set_xlim(east[0], east[-1])
-            axes.set_ylim(latitude[0], latitude[-1])
-            axes.set_xticks([])
-            axes.set_yticks([])
-            for spine in axes.spines.values():
-                spine.set_color(AXIS)
-                spine.set_linewidth(0.6)
             if row == 0:
                 axes.set_title(
                     headings[column], loc="left", color=INK, fontsize=11, family=FONTS, pad=7
@@ -277,14 +263,93 @@ def forecast_maps(
 
     _text(figure, 0.045, 0.94, title, fontsize=14, color=INK, weight="bold")
     _text(figure, 0.045, 0.885, subtitle, fontsize=10.5)
-    scale = figure.add_axes([0.25, 0.105, 0.53, 0.024])
+    _colour_bar(figure, filled, levels, 0.105, scale_label)
+    return figure
+
+
+def _difference_scale(band: float) -> tuple[np.ndarray, ListedColormap, BoundaryNorm]:
+    """Colour levels for maps of a difference: ten steps of width band, centred on zero."""
+    levels = band * (np.arange(-5, 5) + 0.5)
+    colours = ListedColormap([*BELOW[1:], NEUTRAL, *ABOVE[:-1]]).with_extremes(
+        under=BELOW[0], over=ABOVE[-1]
+    )
+    return levels, colours, BoundaryNorm(levels, colours.N)
+
+
+def _draw_map(axes, longitude, latitude, field, east, coast, levels, colours, norm):
+    """One world map of a field with the coastlines on top, centred on Greenwich."""
+    _, field = atlantic_view(longitude, field)
+    filled = axes.contourf(
+        east, latitude, field, levels=levels, cmap=colours, norm=norm, extend="both"
+    )
+    axes.contour(east, latitude, coast, levels=[0.5], colors=COAST, linewidths=0.55)
+    axes.set_aspect("equal")
+    axes.set_xlim(east[0], east[-1])
+    axes.set_ylim(latitude[0], latitude[-1])
+    axes.set_xticks([])
+    axes.set_yticks([])
+    for spine in axes.spines.values():
+        spine.set_color(AXIS)
+        spine.set_linewidth(0.6)
+    return filled
+
+
+def _colour_bar(figure, filled, levels, bottom: float, label: str) -> None:
+    """A horizontal colour scale under the maps, labelled below."""
+    scale = figure.add_axes([0.25, bottom, 0.53, 0.024])
     bar = figure.colorbar(filled, cax=scale, orientation="horizontal", ticks=levels)
     bar.outline.set_visible(False)
     scale.tick_params(colors=MUTED, labelsize=9, length=0, pad=4)
     scale.xaxis.set_major_formatter(FuncFormatter(lambda value, _: f"{value:+,.10g}"))
-    for label in scale.get_xticklabels():
-        label.set_family(FONTS)
-    _text(figure, 0.515, 0.02, scale_label, ha="center", va="bottom", fontsize=9.5)
+    for label_text in scale.get_xticklabels():
+        label_text.set_family(FONTS)
+    _text(figure, 0.515, 0.02, label, ha="center", va="bottom", fontsize=9.5)
+
+
+def live_maps(
+    longitude: np.ndarray,
+    latitude: np.ndarray,
+    maps: np.ndarray,
+    land: np.ndarray,
+    *,
+    headings: list[str],
+    band: float,
+    title: str,
+    subtitle: str,
+    scale_label: str,
+    columns: int = 3,
+) -> Figure:
+    """A grid of maps of one field, one per lead time, all on the same colour scale.
+
+    maps holds one (latitude, longitude) map per heading, as differences from the usual
+    weather, so what is unusual stands out. band is the width of one colour step.
+    """
+    if len(maps) != len(headings):
+        raise ValueError("every map needs a heading")
+    rows = -(-len(maps) // columns)
+    levels, colours, norm = _difference_scale(band)
+    east, coast = atlantic_view(longitude, land)
+
+    figure = Figure(figsize=(10.8, 2.15 + 2.05 * rows), dpi=200, facecolor=SURFACE)
+    height = figure.get_figheight()
+    grid = figure.add_gridspec(
+        rows,
+        columns,
+        left=0.045,
+        right=0.985,
+        top=1 - 1.15 / height,
+        bottom=1.0 / height,
+        wspace=0.04,
+        hspace=0.22,
+    )
+    for k, (one_map, heading) in enumerate(zip(maps, headings)):
+        axes = figure.add_subplot(grid[k // columns, k % columns])
+        filled = _draw_map(axes, longitude, latitude, one_map, east, coast, levels, colours, norm)
+        axes.set_title(heading, loc="left", color=INK, fontsize=11, family=FONTS, pad=7)
+
+    _text(figure, 0.045, 1 - 0.36 / height, title, fontsize=14, color=INK, weight="bold")
+    _text(figure, 0.045, 1 - 0.66 / height, subtitle, fontsize=10.5)
+    _colour_bar(figure, filled, levels, 0.5 / height, scale_label)
     return figure
 
 
