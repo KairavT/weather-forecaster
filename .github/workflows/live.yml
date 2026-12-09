@@ -1,0 +1,62 @@
+name: live forecast
+
+on:
+  schedule:
+    # ECMWF publishes the 00 UTC analysis in the early morning, UTC
+    - cron: "30 8 * * *"
+  workflow_dispatch:
+  # pull requests that touch the live forecast run it too, without publishing anything
+  pull_request:
+    paths:
+      - ".github/workflows/live.yml"
+      - "models/**"
+      - "pyproject.toml"
+      - "scripts/live_forecast.py"
+      - "src/**"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: live-forecast
+  cancel-in-progress: false
+
+jobs:
+  forecast:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Get the published site, which keeps the recent forecasts and their scores
+        run: |
+          git clone --quiet --depth 1 --branch gh-pages \
+            "https://github.com/${GITHUB_REPOSITORY}.git" site || mkdir -p site
+          rm -rf site/.git
+
+      - uses: astral-sh/setup-uv@v10.4.2
+
+      - name: Install, with the CPU build of PyTorch
+        run: |
+          uv venv --python 3.13
+          uv pip install torch --index-url https://download.pytorch.org/whl/cpu
+          uv pip install -e .
+
+      - name: Make the forecast
+        run: .venv/bin/python scripts/live_forecast.py --site site
+
+      - name: Publish the site
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          cd site
+          touch .nojekyll
+          git init --quiet --initial-branch gh-pages
+          git add --all
+          git -c user.name="github-actions[bot]" \
+            -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit --quiet --message "forecast from $(jq -r .start forecast.json)"
+          # one commit that replaces the last, so the branch never grows
+          git push --quiet --force \
+            "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" gh-pages
