@@ -46,11 +46,19 @@ A typical forecast next to what really happened, picked as the one with the medi
 
 The stepper trained in 2 hours 34 minutes on a free Kaggle T4 GPU.
 
+## Live Forecast
+
+The stepper also forecasts the real weather every day. A GitHub Actions job takes the latest 00 UTC analysis from the European weather centre's free open data, regrids it to the model's grid, runs the stepper 10 days ahead and publishes maps at [kairavt.github.io/weather-forecaster](https://kairavt.github.io/weather-forecaster/). Each day it also scores the forecasts from the 10 days before against that day's analysis, so the page keeps a record of how good the live forecasts really are.
+
+The model learned from ERA5, so the live data has to look like it. The regridding averages each coarse cell over the fine grid, the way WeatherBench 2 made the training data, and on a time step of ERA5 it reproduces their 64 x 32 copy to within 1.5 parts in 100,000 on every field.
+
 ## Limitations
 
 - The models are trained and scored on the WeatherBench 2 copy of the data, so comparisons with published models carry a gap of a few percent between the two data versions, which the report measures.
 - The grid is coarse. One cell is about 600 km wide at the equator, so the model cannot see storms, fronts or anything local.
 - The stepper gives a single forecast with no measure of how sure it is, and its scores come from one training run with one random seed.
+- The live forecast is scored against the European weather centre's analysis rather than ERA5, so its scores are close to the test-year ones but not the same measure.
+- GitHub pauses scheduled jobs in a public repository after 60 days without activity. The live forecast then stops until the job is turned back on in the Actions tab.
 
 ## Files
 
@@ -66,11 +74,16 @@ The stepper trained in 2 hours 34 minutes on a free Kaggle T4 GPU.
 - `src/weather_forecaster/train_stepper.py` rollout training for the stepper
 - `src/weather_forecaster/forecast.py` runs single forecasts from a trained stepper
 - `src/weather_forecaster/plots.py` the charts and maps
-- `scripts/` command-line entry points for downloading, baselines, training and charts
+- `src/weather_forecaster/regrid.py` conservative regridding from a fine grid to the model's grid
+- `src/weather_forecaster/opendata.py` downloads the latest analysis from the European weather centre's open data
+- `src/weather_forecaster/live.py` runs the live forecast and keeps score of it
+- `scripts/` command-line entry points for downloading, baselines, training, charts and the live forecast
 - `notebooks/colab_train.ipynb` trains the CNN on a free Google Colab GPU
 - `notebooks/kaggle_train.ipynb` trains the stepper on a free Kaggle GPU
-- `tests/` unit tests for the downloader, metrics, baselines, normalization, models, stepper, both training loops, single forecasts, the charts and the original data
-- `results/` scores written by the scripts, with those on the original data in `results/weatherbench1/`
+- `models/` the trained stepper, the fixed maps it reads and the usual weather for each week, for the live forecast
+- `.github/workflows/live.yml` runs the live forecast every day and publishes it with GitHub Pages
+- `tests/` unit tests for the downloader, metrics, baselines, normalization, models, stepper, both training loops, single forecasts, the charts, the original data, the regridding, the open data and the live forecast
+- `results/` scores written by the scripts, with those on the original data in `results/weatherbench1/` and the checks for the live forecast in `results/live/`
 - `figures/` charts and maps drawn from the scores and the trained stepper
 - `REPORT.md` the full write-up
 
@@ -79,6 +92,8 @@ The stepper trained in 2 hours 34 minutes on a free Kaggle T4 GPU.
 - Python, PyTorch
 - NumPy, Zarr, gcsfs, h5py
 - Matplotlib
+- ecCodes for the GRIB files of the live data
+- GitHub Actions and GitHub Pages
 - pytest, ruff
 
 ## How to Run
@@ -130,4 +145,16 @@ The forecast maps need the trained stepper and the test years of its 23 fields, 
 ```
 python scripts/download.py --preset forecast --start 2017-01-01T00 --end 2018-12-31T18 --out data/era5_forecast_test
 python scripts/plot_forecast.py --model runs/stepper/model.pt
+```
+
+To check the regridding against the WeatherBench 2 copy of ERA5 (about 220 MB downloaded):
+
+```
+python scripts/check_regridding.py
+```
+
+To make today's live forecast and its page in `site/` (about 15 MB downloaded, under a minute on a CPU):
+
+```
+python scripts/live_forecast.py --site site
 ```
