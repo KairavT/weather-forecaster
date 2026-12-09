@@ -7,6 +7,7 @@ from weather_forecaster.plots import (
     crossing,
     forecast_maps,
     lead_time_chart,
+    live_maps,
     rollout_gain_chart,
     training_history_chart,
 )
@@ -100,3 +101,40 @@ def test_training_history_chart_marks_each_phase_and_draws_each_run(tmp_path):
 def test_training_history_chart_refuses_more_runs_than_colours():
     with pytest.raises(ValueError, match="at most"):
         training_history_chart({name: [1.0] for name in "ABCD"}, [(1, 1)], subtitle="")
+
+
+def test_live_maps_draw_one_map_per_lead_time_on_one_scale(tmp_path):
+    longitude = np.linspace(0, 360, 16, endpoint=False)
+    latitude = np.linspace(-78.75, 78.75, 8)
+    waves = np.sin(np.deg2rad(longitude))[None, :] * np.cos(np.deg2rad(latitude))[:, None]
+    maps = np.stack([k * waves for k in range(1, 6)])
+    figure = live_maps(
+        longitude,
+        latitude,
+        maps,
+        (waves > 0).astype(np.float32),
+        headings=[f"Day {k}" for k in range(1, 6)],
+        band=0.5,
+        title="A forecast",
+        subtitle="Difference from usual",
+        scale_label="units",
+    )
+    titles = [axes.get_title(loc="left") for axes in figure.axes]
+    assert titles == ["Day 1", "Day 2", "Day 3", "Day 4", "Day 5", ""]  # and the colour scale
+    figure.savefig(tmp_path / "live.png")
+    assert (tmp_path / "live.png").stat().st_size > 10_000
+
+
+def test_live_maps_need_a_heading_for_every_map():
+    with pytest.raises(ValueError, match="heading"):
+        live_maps(
+            np.arange(4.0),
+            np.arange(2.0),
+            np.zeros((2, 2, 4)),
+            np.zeros((2, 4)),
+            headings=["one"],
+            band=1,
+            title="",
+            subtitle="",
+            scale_label="",
+        )

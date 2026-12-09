@@ -104,6 +104,8 @@ def lead_time_rmse(
     stride: int = 1,
     batch_size: int = 256,
     half_precision: bool = False,
+    initial: torch.Tensor | None = None,
+    starts: torch.Tensor | None = None,
 ) -> np.ndarray:
     """Benchmark RMSE in physical units for every lead time, shape (steps, channel).
 
@@ -111,6 +113,10 @@ def lead_time_rmse(
     really happened. Row k holds the score k + 1 steps ahead, over every start that still has
     truth that far ahead. That is the same set of forecasts the direct models and the
     baselines are scored on, so the numbers are comparable.
+
+    initial, on the same time steps as fields, holds other starting states, so a forecast can
+    start from one dataset and be scored against another. starts picks the time steps to start
+    from instead of every stride-th one.
     """
     stepper.eval()
     device = stepper.step_scale.device
@@ -119,10 +125,12 @@ def lead_time_rmse(
     ]
     squared = torch.zeros(steps, fields.shape[1], dtype=torch.float64)
     counts = torch.zeros(steps, dtype=torch.float64)
-    starts = torch.arange(0, len(fields) - 1, stride)
+    if starts is None:
+        starts = torch.arange(0, len(fields) - 1, stride)
+    source = fields if initial is None else initial
     for i in range(0, len(starts), batch_size):
         index = starts[i : i + batch_size]
-        state = fields[index].to(device)
+        state = source[index].to(device)
         for k in range(steps):
             alive = index + k + 1 < len(fields)  # starts that still have truth this far ahead
             if not alive.any():

@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 import zarr
 
-from weather_forecaster.era5 import PRESETS, Channel, LocalERA5, download
+from weather_forecaster.era5 import PRESETS, Channel, LocalERA5, download, remote_times
 
 N_TIME, LEVELS, N_LON, N_LAT = 50, [500, 850], 8, 4
 CHANNELS = [Channel("geopotential", 850), Channel("2m_temperature")]
@@ -153,3 +153,29 @@ def test_the_forecast_preset_has_23_distinct_channels():
     names = [channel.name for channel in PRESETS["forecast"]]
     assert len(names) == len(set(names)) == 23
     assert {"geopotential_500", "temperature_850", "2m_temperature"} <= set(names)
+
+
+def test_the_time_axis_counts_from_the_date_its_units_name(remote):
+    assert remote_times(remote)[0] == np.datetime64("1959-01-01T00", "h")
+    remote["time"].attrs["units"] = "hours since 2016-01-01 00:00:00"
+    assert remote_times(remote)[:2].tolist() == [
+        np.datetime64("2016-01-01T00", "h"),
+        np.datetime64("2016-01-01T06", "h"),
+    ]
+
+
+def test_a_time_axis_in_other_units_is_refused(remote):
+    remote["time"].attrs["units"] = "days since 2016-01-01"
+    with pytest.raises(ValueError, match="hours since"):
+        remote_times(remote)
+
+
+def test_missing_values_stop_the_download_unless_they_are_allowed(remote, tmp_path):
+    values = remote["2m_temperature"][:]
+    values[5, 0, 0] = np.nan
+    remote["2m_temperature"][:] = values
+    with pytest.raises(ValueError, match="missing values"):
+        fetch(remote, tmp_path / "strict")
+    fetch(remote, tmp_path / "lenient", allow_missing=True)
+    kept = LocalERA5(tmp_path / "lenient").channel("2m_temperature")
+    assert np.isnan(kept[5 - FIRST, 0, 0]) and np.isnan(kept).sum() == 1

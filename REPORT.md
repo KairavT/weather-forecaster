@@ -12,6 +12,8 @@ Against published scores on the same benchmark, its 3-day and 5-day errors are l
 
 Two side studies back these numbers up. Training the same network without rollouts, with the compute matched, shows what rollout training adds: with rollouts the error is 3 to 10 percent higher at 6 hours but 9 to 13 percent lower at 3 and 5 days. And scoring the baselines on the original WeatherBench files reproduces 11 of the paper's 12 published baseline numbers exactly, which explains why scores on the newer copy of the data used here come out lower than published.
 
+The same network also runs as a live daily forecast. It starts from the European weather centre's free open data, regridded exactly the way the training data was made, and its maps are published every day with GitHub Pages and scored as the days they forecast arrive. Started from that analysis instead of ERA5, its error over the test years is 1 to 6 percent higher at 1 day and under 1 percent higher from 3 days on.
+
 ## The Task
 
 A weather forecast starts from the best estimate of the atmosphere now and predicts how it will change. Weather centres do this by solving the equations of fluid motion on supercomputers. Since 2023, networks trained on past weather have beaten the best of those models on most scores, but they run on grids 0.25 degrees wide and train for weeks on many accelerators: GraphCast trained for about four weeks on 32 TPUs (Lam et al. 2023). This project asks how good a forecast can get on one free GPU, which means a much coarser grid.
@@ -217,13 +219,53 @@ Over the 16 rollout epochs the rollout run's error fell from about 310 to 230. T
 
 The run without rollouts took 2 hours 46 minutes, against 2 hours 34 minutes with them.
 
+## Live Forecast
+
+The stepper also runs as a live forecast. Every morning a GitHub Actions job makes a 10-day forecast from that day's 00 UTC analysis and publishes it at [kairavt.github.io/weather-forecaster](https://kairavt.github.io/weather-forecaster/) (`live.py` and `scripts/live_forecast.py`).
+
+### Starting Data
+
+ERA5 comes out about five days late, too late to start a forecast from. The European weather centre publishes its operational forecasts as open data under a CC BY 4.0 licence, on a 0.25 degree grid, a few hours after they start. Step 0 of each forecast is the analysis it starts from, and it has all 23 fields the stepper reads. Each file comes with an index of where every field sits in it, so `opendata.py` downloads only those 23 fields with HTTP range requests, about 15 MB, and decodes them with ecCodes.
+
+### Regridding
+
+The fields then go from 721 x 1440 points to the model's 32 x 64 cells. `regrid.py` does this conservatively: each coarse cell becomes the area-weighted average of the fine cells it overlaps, with every fine cell counted by the share of its area inside, and with areas measured by the sine of latitude. Latitude and longitude are handled one after the other as two small matrix products, and longitude wraps around the globe.
+
+This has to match how the training data was made, or the model would start from data unlike anything it learned from. WeatherBench 2 keeps ERA5 on the 0.25 degree grid as well, so `check_regridding.py` regrids one time step of it and compares the result with the 64 x 32 copy the stepper trained on. On all 23 fields and both fixed maps, the RMS difference is at most 1.5 parts in 100,000 of the field's spread, and a few parts in a million for most. That is the rounding of 32-bit numbers, so the method is the same.
+
+Before forecasting, `check_state` compares every field with the training data and refuses one that looks wrong, such as geopotential height in metres where geopotential is expected. A mistake like that would still produce a forecast, just a wrong one.
+
+### Starting From the Operational Analysis
+
+The analysis is not ERA5. It comes from a newer and finer version of the centre's model, with different observations, so even after the same regridding the two disagree. Over the test years their Z500 differs by 24 m^2/s^2 RMS, about two thirds of the stepper's 6-hour forecast error. The stepper never saw a starting state like that in training.
+
+WeatherBench 2 keeps the operational analyses for 2016 to 2022 on the same 64 x 32 grid, so `score_operational_start.py` measures what this costs. Like the live forecast, it starts the stepper at 00 UTC on every day of 2017 and 2018, once from the operational analysis and once from ERA5, and scores both against ERA5. The analysis is missing geopotential at 850 hPa at 75 time steps, which are skipped, so 708 forecasts remain.
+
+| Field | Started from | 1 day | 3 days | 5 days | 10 days |
+|---|---|---|---|---|---|
+| Z500 (m^2/s^2) | ERA5 | 76 | 229 | 434 | 853 |
+| Z500 (m^2/s^2) | operational analysis | 79 | 231 | 436 | 851 |
+| T850 (K) | ERA5 | 0.69 | 1.27 | 2.05 | 3.65 |
+| T850 (K) | operational analysis | 0.72 | 1.28 | 2.06 | 3.65 |
+| T2M (K) | ERA5 | 0.76 | 1.19 | 1.68 | 2.77 |
+| T2M (K) | operational analysis | 0.80 | 1.19 | 1.68 | 2.77 |
+
+The cost fades fast. Started from the operational analysis, the error is 1 to 6 percent higher at 1 day across the 23 fields, and under 1 percent on every field from 3 days on. The gap between the two starting states is small next to the errors the forecast builds up by itself, so the live forecast should score about as well as the test years. Part of the early gap is not the forecast's doing at all: the scores are against ERA5, which the operational analysis never matched exactly.
+
+### Keeping Score
+
+The page shows maps of Z500 and T2M 1, 2, 3, 5, 7 and 10 days ahead, as differences from the usual weather at 00 UTC for that week of the year, averaged over 1979 to 2016. Each run keeps the daily fields of its forecast for 10 days. When a new analysis comes in, every kept forecast that reaches that day is scored against it, and the scores build up in a file on the site. The site lives on a branch of its own, which is replaced by a single commit every day so that it never grows.
+
+The whole run takes about 20 seconds on a laptop CPU, most of it downloading.
+
 ## Engineering
 
 - Data: only the channels and years asked for are downloaded, in blocks that line up with the bucket's chunks, so each pressure-level variable is read once for all of its levels. Finished blocks are recorded, so an interrupted download picks up where it stopped, and a channel is listed as available only once all of it is in. The downloader for the original files resumes the same way and checks that every hour of every year is present.
 - Free GPUs: the CNNs trained on Google Colab and the stepper on Kaggle, from notebooks that clone this repository and call the same scripts. Kaggle runs continue with the browser closed.
 - Resuming: training saves its full state after every epoch, and the shuffle depends only on the seed and the epoch, so a resumed run ends with exactly the weights an uninterrupted one would have. A time budget stops training before an epoch that would not finish inside the session limit, so a run always ends with a model.
 - Safe checkpoints: saved models hold only tensors and plain values, so they load with PyTorch's safe loader, which refuses anything that could run code.
-- Tests: 76 pytest tests cover the downloaders, metrics, baselines, normalization, models, rollouts, both training loops, single forecasts, the charts and the original data, on small fake datasets that need no network. ruff checks the style.
+- Tests: 108 pytest tests cover the downloaders, metrics, baselines, normalization, models, rollouts, both training loops, single forecasts, the charts, the original data, the regridding, the open data and the live forecast, on small fake datasets that need no network. ruff checks the style.
+- The live job: on pull requests that touch the live forecast, the same GitHub Actions job runs a real forecast without publishing it, so the whole pipeline is tested on a clean machine before it goes live. It installs the CPU build of PyTorch, which is much smaller than the default.
 - Reproducibility: every score in `results/` is written by a script and every figure is drawn from those files, and redrawing them gives byte-identical images. The trained stepper, downloaded from Kaggle, reproduces its Kaggle test scores on a laptop to within 0.02 percent.
 
 ## Limitations
@@ -235,6 +277,8 @@ The run without rollouts took 2 hours 46 minutes, against 2 hours 34 minutes wit
 - The comparison with and without rollouts is also one run each. The test scores average over far more forecasts than one epoch's validation score, and the gain has the same shape on all 23 fields, but how much it varies from seed to seed is not measured.
 - Only RMSE is reported. WeatherBench also uses the anomaly correlation, which `metrics.py` implements but the results here do not include.
 - The first network only sees Z500 and T850 and predicts one fixed lead time per trained network. Both CNNs ran to the 30-epoch limit with the validation loss still falling slowly.
+- The live forecast is scored against the European weather centre's analysis rather than ERA5, so its scores are close to the test-year ones but not the same measure.
+- GitHub pauses scheduled jobs in a public repository after 60 days without activity. The live forecast then stops until the job is turned back on in the Actions tab.
 
 ## References
 

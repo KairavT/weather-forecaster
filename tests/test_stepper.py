@@ -67,3 +67,25 @@ def test_lead_times_longer_than_the_period_have_no_score(weather):
         stepper, torch.from_numpy(fields), forcings, scales, weather.latitude, steps=5
     )
     assert np.isfinite(rmse[:3]).all() and np.isnan(rmse[3:]).all()
+
+
+def test_forecasts_can_start_from_other_states_and_chosen_times(weather):
+    _, scales = load_fields(weather, STEPPER_CHANNELS, *TRAIN)
+    fields, _ = load_fields(weather, STEPPER_CHANNELS, *TEST, scales)
+    fields = torch.from_numpy(fields)
+    stepper, forcings = untrained(weather, scales)
+
+    def score(starts, **kwargs):
+        return lead_time_rmse(
+            stepper, fields, forcings, scales, weather.latitude, 2, starts=starts, **kwargs
+        )
+
+    # an untrained stepper keeps its starting state. Started from the truth one step later,
+    # it is perfect at the first lead time, and at the second it is the persistence forecast
+    # from those later times.
+    later = torch.roll(fields, -1, dims=0)
+    from_later = score(torch.tensor([0, 5, 9]), initial=later)
+    np.testing.assert_allclose(from_later[0], 0, atol=1e-6)
+    np.testing.assert_allclose(from_later[1], score(torch.tensor([1, 6, 10]))[0], rtol=1e-5)
+    starts = torch.tensor([2, 3])
+    np.testing.assert_array_equal(score(starts, initial=fields), score(starts))

@@ -1,0 +1,130 @@
+{
+  "time": "2018-01-01T00",
+  "fields": {
+    "geopotential_250": {
+      "rms_difference": 0.019184890840068025,
+      "max_difference": 0.06450698530534282,
+      "relative_rms_difference": 3.660615163177353e-06
+    },
+    "geopotential_500": {
+      "rms_difference": 0.01045063049197795,
+      "max_difference": 0.03534942956321174,
+      "relative_rms_difference": 3.3177067586153146e-06
+    },
+    "geopotential_700": {
+      "rms_difference": 0.005627835429747382,
+      "max_difference": 0.01779973943848745,
+      "relative_rms_difference": 2.864614253601553e-06
+    },
+    "geopotential_850": {
+      "rms_difference": 0.0027086829264058965,
+      "max_difference": 0.00787896354086115,
+      "relative_rms_difference": 2.038445821953571e-06
+    },
+    "temperature_250": {
+      "rms_difference": 4.388419245908191e-05,
+      "max_difference": 0.00012143737845349278,
+      "relative_rms_difference": 5.844291049962558e-06
+    },
+    "temperature_500": {
+      "rms_difference": 4.980079895989844e-05,
+      "max_difference": 0.0001482350870958271,
+      "relative_rms_difference": 3.873496732792972e-06
+    },
+    "temperature_700": {
+      "rms_difference": 5.152251685083883e-05,
+      "max_difference": 0.00015467579601136094,
+      "relative_rms_difference": 3.769667385456085e-06
+    },
+    "temperature_850": {
+      "rms_difference": 5.270155639368465e-05,
+      "max_difference": 0.0002026524781513217,
+      "relative_rms_difference": 3.7466915478710014e-06
+    },
+    "u_component_of_wind_250": {
+      "rms_difference": 9.532267949086523e-06,
+      "max_difference": 4.979243851011006e-05,
+      "relative_rms_difference": 5.306863401438915e-07
+    },
+    "u_component_of_wind_500": {
+      "rms_difference": 7.2199545984153944e-06,
+      "max_difference": 3.373430586250947e-05,
+      "relative_rms_difference": 6.214227639557186e-07
+    },
+    "u_component_of_wind_700": {
+      "rms_difference": 6.988332707785828e-06,
+      "max_difference": 8.18512993241427e-05,
+      "relative_rms_difference": 8.172324317951474e-07
+    },
+    "u_component_of_wind_850": {
+      "rms_difference": 5.6567575588527e-06,
+      "max_difference": 4.218958856760935e-05,
+      "relative_rms_difference": 7.534026047537558e-07
+    },
+    "v_component_of_wind_250": {
+      "rms_difference": 9.16781537638922e-06,
+      "max_difference": 8.028619904365542e-05,
+      "relative_rms_difference": 7.820015390954519e-07
+    },
+    "v_component_of_wind_500": {
+      "rms_difference": 6.533841801266791e-06,
+      "max_difference": 6.665571934938441e-05,
+      "relative_rms_difference": 8.570993022281054e-07
+    },
+    "v_component_of_wind_700": {
+      "rms_difference": 5.317466631515934e-06,
+      "max_difference": 4.0245901572699694e-05,
+      "relative_rms_difference": 9.364862384216614e-07
+    },
+    "v_component_of_wind_850": {
+      "rms_difference": 5.0071326227212975e-06,
+      "max_difference": 4.1030493223806475e-05,
+      "relative_rms_difference": 9.75663342422352e-07
+    },
+    "specific_humidity_500": {
+      "rms_difference": 7.129328383605679e-10,
+      "max_difference": 1.0302625106338448e-08,
+      "relative_rms_difference": 7.243558734367074e-07
+    },
+    "specific_humidity_700": {
+      "rms_difference": 1.3581362422813693e-09,
+      "max_difference": 1.1410618337356904e-08,
+      "relative_rms_difference": 5.784511104041372e-07
+    },
+    "specific_humidity_850": {
+      "rms_difference": 1.9710293940706724e-09,
+      "max_difference": 1.7561781107469643e-08,
+      "relative_rms_difference": 5.042257597174976e-07
+    },
+    "2m_temperature": {
+      "rms_difference": 5.119113721714059e-05,
+      "max_difference": 0.00018833962798225912,
+      "relative_rms_difference": 2.702391820529274e-06
+    },
+    "10m_u_component_of_wind": {
+      "rms_difference": 4.44392673637515e-06,
+      "max_difference": 3.0946440479850956e-05,
+      "relative_rms_difference": 9.570541893186428e-07
+    },
+    "10m_v_component_of_wind": {
+      "rms_difference": 3.963726953766851e-06,
+      "max_difference": 3.867511162075621e-05,
+      "relative_rms_difference": 9.873885557937094e-07
+    },
+    "mean_sea_level_pressure": {
+      "rms_difference": 0.019324263942628553,
+      "max_difference": 0.06400303865666501,
+      "relative_rms_difference": 1.460968397052867e-05
+    },
+    "land_sea_mask": {
+      "rms_difference": 3.6141952234884303e-07,
+      "max_difference": 2.5549133402247293e-06,
+      "relative_rms_difference": 8.533230591785562e-07
+    },
+    "geopotential_at_surface": {
+      "rms_difference": 0.005604305617428941,
+      "max_difference": 0.06117115319284494,
+      "relative_rms_difference": 7.163613315336411e-07
+    }
+  }
+}

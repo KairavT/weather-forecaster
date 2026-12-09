@@ -21,7 +21,7 @@ import zarr
 REMOTE_URL = (
     "gs://weatherbench2/datasets/era5/1959-2023_01_10-6h-64x32_equiangular_conservative.zarr"
 )
-EPOCH = np.datetime64("1959-01-01T00", "h")  # the remote time axis counts hours from here
+EPOCH = np.datetime64("1959-01-01T00", "h")  # where a time axis without units counts from
 STEP_HOURS = 6
 
 
@@ -80,8 +80,19 @@ def open_remote(url: str = REMOTE_URL) -> zarr.Group:
 
 
 def remote_times(remote: zarr.Group) -> np.ndarray:
-    """The remote time axis as datetime64[h]."""
-    return EPOCH + remote["time"][:].astype("timedelta64[h]")
+    """The remote time axis as datetime64[h].
+
+    Stores count hours from different dates, which the units attribute names, like
+    "hours since 2016-01-01". Without units, the count starts at EPOCH.
+    """
+    time = remote["time"]
+    epoch = EPOCH
+    if units := time.attrs.get("units"):
+        unit, _, since = units.partition(" since ")
+        if unit != "hours" or not since:
+            raise ValueError(f"expected a time axis in hours since a date, got {units!r}")
+        epoch = np.datetime64(since.strip().replace(" ", "T"), "h")
+    return epoch + time[:].astype("timedelta64[h]")
 
 
 def time_range(times: np.ndarray, start: str, end: str) -> tuple[int, int]:
@@ -122,6 +133,7 @@ def download(
     url: str = REMOTE_URL,
     remote: zarr.Group | None = None,
     chunks_per_block: int = 8,
+    allow_missing: bool = False,
     log=print,
 ) -> None:
     """Download channels for start..end into out_dir. Safe to interrupt and run again.
@@ -134,6 +146,9 @@ def download(
     requested level is cut out of that one read. Finished blocks are recorded in
     progress.json and skipped on the next run. A channel is listed in meta.json only once
     all of its blocks are in, which is what LocalERA5 checks before reading it.
+
+    Missing values stop the download, unless allow_missing is set. Then they are kept as NaN
+    for the code that reads the data to skip.
 
     Pass an already opened group as remote to read from somewhere other than url.
     """
@@ -232,7 +247,7 @@ def download(
                 field = data
                 if has_levels:
                     field = np.take(data, levels.index(channel.level), axis=dims.index("level"))
-                if np.isnan(field).any():
+                if not allow_missing and np.isnan(field).any():
                     raise ValueError(f"{channel.name} has missing values in steps {lo}..{hi}")
                 outputs[channel.name][lo - i0 : hi - i0] = _to_time_lat_lon(field, field_dims)
             for channel in group:
