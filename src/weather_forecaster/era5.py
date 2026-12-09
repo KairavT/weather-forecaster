@@ -133,6 +133,7 @@ def download(
     url: str = REMOTE_URL,
     remote: zarr.Group | None = None,
     chunks_per_block: int = 8,
+    allow_missing: bool = False,
     log=print,
 ) -> None:
     """Download channels for start..end into out_dir. Safe to interrupt and run again.
@@ -145,6 +146,9 @@ def download(
     requested level is cut out of that one read. Finished blocks are recorded in
     progress.json and skipped on the next run. A channel is listed in meta.json only once
     all of its blocks are in, which is what LocalERA5 checks before reading it.
+
+    Missing values stop the download, unless allow_missing is set. Then they are kept as NaN
+    for the code that reads the data to skip.
 
     Pass an already opened group as remote to read from somewhere other than url.
     """
@@ -243,7 +247,7 @@ def download(
                 field = data
                 if has_levels:
                     field = np.take(data, levels.index(channel.level), axis=dims.index("level"))
-                if np.isnan(field).any():
+                if not allow_missing and np.isnan(field).any():
                     raise ValueError(f"{channel.name} has missing values in steps {lo}..{hi}")
                 outputs[channel.name][lo - i0 : hi - i0] = _to_time_lat_lon(field, field_dims)
             for channel in group:

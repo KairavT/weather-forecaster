@@ -168,3 +168,14 @@ def test_a_time_axis_in_other_units_is_refused(remote):
     remote["time"].attrs["units"] = "days since 2016-01-01"
     with pytest.raises(ValueError, match="hours since"):
         remote_times(remote)
+
+
+def test_missing_values_stop_the_download_unless_they_are_allowed(remote, tmp_path):
+    values = remote["2m_temperature"][:]
+    values[5, 0, 0] = np.nan
+    remote["2m_temperature"][:] = values
+    with pytest.raises(ValueError, match="missing values"):
+        fetch(remote, tmp_path / "strict")
+    fetch(remote, tmp_path / "lenient", allow_missing=True)
+    kept = LocalERA5(tmp_path / "lenient").channel("2m_temperature")
+    assert np.isnan(kept[5 - FIRST, 0, 0]) and np.isnan(kept).sum() == 1
