@@ -2,6 +2,7 @@ import numpy as np
 import pytest
 
 from weather_forecaster.regrid import (
+    Points,
     Regridder,
     latitude_edges,
     latitude_weights,
@@ -80,3 +81,48 @@ def test_a_constant_field_stays_constant():
 def test_a_descending_target_grid_is_refused():
     with pytest.raises(ValueError, match="ascending"):
         Regridder(FINE_LAT, FINE_LON, COARSE_LAT[::-1], COARSE_LON)
+
+
+def test_points_are_exact_on_a_field_that_changes_linearly():
+    latitude, longitude = (
+        np.array([-80.0, -12.3, 0.0, 41.7, 86.0]),
+        np.array([3, 100, 181, 200, 350.0]),
+    )
+    field = 2 * COARSE_LAT[:, None] + 0.1 * COARSE_LON[None, :]
+    inside = longitude <= COARSE_LON[-1]
+    values = Points(COARSE_LAT, COARSE_LON, latitude, longitude)(field)
+    np.testing.assert_allclose(values[inside], (2 * latitude + 0.1 * longitude)[inside])
+
+
+def test_points_land_on_grid_points_exactly():
+    field = np.random.default_rng(0).normal(size=(3, len(COARSE_LAT), len(COARSE_LON)))
+    points = Points(COARSE_LAT, COARSE_LON, COARSE_LAT[[0, 7, 31]], COARSE_LON[[0, 20, 63]])
+    np.testing.assert_allclose(points(field), field[:, [0, 7, 31], [0, 20, 63]])
+
+
+def test_points_wrap_round_the_globe():
+    # halfway between the last column and the first, one turn later
+    field = np.zeros((len(COARSE_LAT), len(COARSE_LON)))
+    field[:, -1], field[:, 0] = 10.0, 20.0
+    halfway = (COARSE_LON[-1] + 360) / 2
+    for longitude in (halfway, halfway - 360):
+        assert Points(COARSE_LAT, COARSE_LON, [0.0], [longitude])(field) == pytest.approx([15.0])
+
+
+def test_points_read_a_grid_listed_north_to_south_from_minus_180():
+    rng = np.random.default_rng(1)
+    field = rng.normal(size=(len(FINE_LAT), len(FINE_LON)))
+    latitude, longitude = rng.uniform(-90, 90, 20), rng.uniform(0, 360, 20)
+    expected = Points(FINE_LAT, FINE_LON, latitude, longitude)(field)
+    flipped = np.roll(field[::-1], len(FINE_LON) // 2, axis=1)
+    shifted = np.roll(FINE_LON, len(FINE_LON) // 2)
+    shifted = np.where(shifted >= 180, shifted - 360, shifted)
+    np.testing.assert_allclose(
+        Points(FINE_LAT[::-1], shifted, latitude, longitude)(flipped), expected
+    )
+
+
+def test_points_beyond_the_outer_rows_take_the_outer_row():
+    field = COARSE_LAT[:, None] * np.ones((1, len(COARSE_LON)))
+    values = Points(COARSE_LAT, COARSE_LON, [89.9, -89.9], [10.0, 10.0])(field)
+    np.testing.assert_allclose(values, [COARSE_LAT[-1], COARSE_LAT[0]])

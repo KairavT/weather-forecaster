@@ -4,21 +4,25 @@
 
 Downloads the latest 00 UTC analysis from ECMWF's open data (about 15 MB), runs the stepper 10
 days ahead on the CPU, and writes site/index.html with maps of Z500 and of the temperature 2 m
-above the ground. The site folder also keeps the last 10 days of forecasts. Each run scores the
-ones that reach today against today's analysis and adds the scores to site/scores.json.
+above the ground. The page also finds the forecast for the nearest city to any town, with
+web/city.js, from site/cities.json, the forecast for every city in models/cities.json. The site
+folder also keeps the last 10 days of forecasts. Each run scores the ones that reach today
+against today's analysis and adds the scores to site/scores.json.
 
 A GitHub Actions workflow (.github/workflows/live.yml) runs this every day and publishes the
-site folder with GitHub Pages.
+site folder to the gh-pages branch.
 """
 
 import argparse
 import json
+import shutil
 from datetime import UTC, datetime
 from pathlib import Path
 
 import numpy as np
 
-from weather_forecaster.era5 import PRESETS
+from weather_forecaster.cities import city_forecasts, load_cities
+from weather_forecaster.era5 import PRESETS, STEP_HOURS
 from weather_forecaster.live import (
     LEAD_DAYS,
     SCORED,
@@ -102,8 +106,9 @@ def score_table(scores: list[dict], reference: dict[int, dict[str, float]]) -> s
         )
         rows.append(f"<tr><td>{days}</td><td>{row['forecasts']}</td>{cells}</tr>")
     return (
+        '<div class="table-wrap">'
         f"<table><thead><tr><th>Lead (days)</th><th>Forecasts</th>{head}</tr></thead>"
-        f"<tbody>{''.join(rows)}</tbody></table>"
+        f"<tbody>{''.join(rows)}</tbody></table></div>"
     )
 
 
@@ -126,7 +131,31 @@ th, td {{ padding: 6px 12px; text-align: right; border-bottom: 1px solid #e1e0d9
 th {{ color: #52514e; font-weight: normal; }}
 a {{ color: #2a78d6; }}
 .small {{ font-size: 13px; color: #898781; }}
+label {{ display: block; font-size: 14px; color: #52514e; margin-bottom: 4px; }}
+.search {{ max-width: 440px; }}
+.search input {{ width: 100%; box-sizing: border-box; font: inherit; padding: 8px 10px;
+  border: 1px solid #c3c2b7; border-radius: 6px; background: #fff; }}
+#suggestions {{ list-style: none; margin: 4px 0 0; padding: 0; }}
+#suggestions button {{ display: block; width: 100%; text-align: left; font: inherit;
+  padding: 6px 10px; border: 0; border-bottom: 1px solid #e1e0d9; background: #fff;
+  cursor: pointer; }}
+#suggestions button:hover, #suggestions button:focus {{ background: #eef4fc; outline: none; }}
+.units {{ margin: 12px 0; }}
+.units button {{ font: inherit; font-size: 13px; padding: 4px 10px; border: 1px solid #c3c2b7;
+  background: #fff; cursor: pointer; }}
+.units button[aria-pressed="true"] {{ background: #0b0b0b; border-color: #0b0b0b; color: #fff; }}
+#city h3 {{ font-size: 18px; margin: 24px 0 4px; }}
+#city svg {{ display: block; width: 100%; height: auto; margin: 8px 0 16px; }}
+#city svg text {{ font-size: 12px; fill: #52514e; }}
+#city .grid {{ stroke: #e1e0d9; }}
+#city .day {{ stroke: #c3c2b7; stroke-dasharray: 2 3; }}
+#city .forecast {{ fill: none; stroke: #2a78d6; stroke-width: 2; }}
+#city .usual {{ fill: none; stroke: #898781; stroke-width: 1.5; stroke-dasharray: 5 4; }}
+#city th:first-child, #city td:first-child {{ text-align: left; }}
+#city th, #city td {{ white-space: nowrap; }}
+.table-wrap {{ overflow-x: auto; }}
 </style>
+<script src="city.js" defer></script>
 </head>
 <body>
 <main>
@@ -134,6 +163,28 @@ a {{ color: #2a78d6; }}
 <p>Started from the analysis at 00:00 UTC on {start_long}, and run 10 days ahead by a neural
 network with 2.4 million parameters on a grid 5.625 degrees wide. It is a learning project,
 not an official forecast.</p>
+<h2>Your town</h2>
+<p>Type a town or city to see the forecast for the nearest of the {cities:,} cities it covers:
+every city of at least 500,000 people, every capital, and the biggest town wherever those are
+more than 300 km away.</p>
+<div class="search">
+<label for="place">Town or city</label>
+<input id="place" type="search" autocomplete="off" spellcheck="false"
+  placeholder="Start typing, like Waterloo" aria-controls="suggestions">
+<ul id="suggestions"></ul>
+</div>
+<div class="units" role="group" aria-label="Units">
+<button type="button" data-units="metric" aria-pressed="true">°C, km/h</button>
+<button type="button" data-units="us" aria-pressed="false">°F, mph</button>
+</div>
+<div id="city" aria-live="polite"></div>
+<noscript><p>The town search needs JavaScript.</p></noscript>
+<p class="small">The network forecasts the average over areas hundreds of kilometres across. To
+get closer to the city itself, its temperature is shifted by how much warmer or colder the city
+usually is than that area at the same time of year and day, from ERA5 averages for 1990 to 2019
+on a 25 km grid. Wind and pressure are for the wider area. The network does not forecast rain,
+snow or cloud.</p>
+<h2>The whole globe</h2>
 <img src="z500.png" alt="Maps of the Z500 forecast 1, 2, 3, 5, 7 and 10 days ahead">
 <img src="t2m.png" alt="Maps of the forecast temperature 2 m above the ground 1, 2, 3, 5, 7 and
 10 days ahead">
@@ -156,7 +207,10 @@ Weather Forecasts (ECMWF), source www.ecmwf.int, licensed under
 <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. It is regridded to 5.625
 degrees before the forecast starts. ECMWF does not accept any liability whatsoever for any error
 or omission in the data, their availability, or for any loss or damage arising from their use.
-Made {made} UTC.</p>
+The usual weather comes from ERA5, which contains modified Copernicus Climate Change Service
+information {year}. Place names come from <a href="https://www.geonames.org/">GeoNames</a>,
+licensed under <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. Made {made}
+UTC.</p>
 </main>
 </body>
 </html>
@@ -168,6 +222,7 @@ def main() -> None:
     parser.add_argument("--models", type=Path, default=Path("models"))
     parser.add_argument("--results", type=Path, default=Path("results"))
     parser.add_argument("--site", type=Path, default=Path("site"))
+    parser.add_argument("--web", type=Path, default=Path("web"), help="the page's own files")
     parser.add_argument("--now", help="pretend it is this UTC time, like 2026-12-09T09:00")
     args = parser.parse_args()
 
@@ -183,7 +238,8 @@ def main() -> None:
         index=index,
     )
     check_state(model, state)
-    kept = daily(model, forecast(model, state, start, LEAD_DAYS[-1] * STEPS_PER_DAY))
+    steps = forecast(model, state, start, LEAD_DAYS[-1] * STEPS_PER_DAY)
+    kept = daily(model, steps)
 
     archive = args.site / "archive"
     scores_path = args.site / "scores.json"
@@ -195,6 +251,21 @@ def main() -> None:
     scores_path.write_text(json.dumps(scores, indent=1) + "\n")
     save_forecast(archive, start, kept)
     prune(archive, start)
+
+    cities = city_forecasts(
+        load_cities(args.models),
+        model.latitude,
+        model.longitude,
+        model.config.channels,
+        steps,
+        start,
+        STEP_HOURS,
+    )
+    (args.site / "cities.json").write_text(
+        json.dumps(cities, ensure_ascii=False, separators=(",", ":")) + "\n"
+    )
+    shutil.copyfile(args.models / "places.json", args.site / "places.json")
+    shutil.copyfile(args.web / "city.js", args.site / "city.js")
 
     valid = start + np.timedelta64(24, "h") * np.array(LEAD_DAYS)
     difference = kept - usual(model, valid)
@@ -223,6 +294,7 @@ def main() -> None:
         start_long=f"{started:%A %-d %B %Y}",
         source=source,
         table=score_table(scores, reference),
+        cities=len(cities["cities"]),
         repo=REPO,
         year=started.year,
         made=f"{now.astype(object):%-d %B %Y at %H:%M}",
@@ -231,7 +303,10 @@ def main() -> None:
     (args.site / "forecast.json").write_text(
         json.dumps({"start": str(start), "made": str(now), "scored": len(new)}, indent=1) + "\n"
     )
-    print(f"forecast from {start}, {len(new)} earlier forecasts scored, wrote {args.site}")
+    print(
+        f"forecast from {start} for the globe and {len(cities['cities'])} cities, "
+        f"{len(new)} earlier forecasts scored, wrote {args.site}"
+    )
 
 
 if __name__ == "__main__":

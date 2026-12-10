@@ -54,12 +54,15 @@ The model learned from ERA5, so the live data has to look like it. The regriddin
 
 The weather centre's analysis is not the same as ERA5, which the model trained on. Started from it at 00 UTC on every day of 2017 and 2018 and scored against ERA5, the stepper's error is 1 to 6 percent higher at 1 day than when started from ERA5, and under 1 percent higher from 3 days on, so the live forecast should be about as good as the test years.
 
+Visitors can also type their town. The page gives the forecast for the nearest of 1,648 cities: every city of at least 500,000 people, every capital, and the biggest town wherever those are more than 300 km away. So every one of the 34,250 places in the GeoNames list is within 300 km of a forecast city, and half are within 59 km. A grid cell is hundreds of kilometres across, so each city's temperature is shifted by how much warmer or colder the city usually is than the model's grid there, measured on ERA5's 25 km grid for each week of the year and time of day. The shift averages 1.7 K and is more than 3 K over the year for 13 percent of the cities. Bogotá, for example, is usually 10 K colder than the grid there, which averages it with the lowlands around it.
+
 ## Limitations
 
 - The models are trained and scored on the WeatherBench 2 copy of the data, so comparisons with published models carry a gap of a few percent between the two data versions, which the report measures.
 - The grid is coarse. One cell is about 600 km wide at the equator, so the model cannot see storms, fronts or anything local.
 - The stepper gives a single forecast with no measure of how sure it is, and its scores come from one training run with one random seed.
 - The live forecast is scored against the European weather centre's analysis rather than ERA5, so its scores are close to the test-year ones but not the same measure.
+- The town forecasts are not checked against weather measured in the towns. The temperature shift corrects how a city usually differs from its area, not how a given day's weather does, and wind and pressure are for the whole area.
 - GitHub pauses scheduled jobs in a public repository after 60 days without activity. The live forecast then stops until the job is turned back on in the Actions tab.
 
 ## Files
@@ -76,15 +79,17 @@ The weather centre's analysis is not the same as ERA5, which the model trained o
 - `src/weather_forecaster/train_stepper.py` rollout training for the stepper
 - `src/weather_forecaster/forecast.py` runs single forecasts from a trained stepper
 - `src/weather_forecaster/plots.py` the charts and maps
-- `src/weather_forecaster/regrid.py` conservative regridding from a fine grid to the model's grid
+- `src/weather_forecaster/regrid.py` conservative regridding from a fine grid to the model's grid, and reading a grid at scattered places
 - `src/weather_forecaster/opendata.py` downloads the latest analysis from the European weather centre's open data
 - `src/weather_forecaster/live.py` runs the live forecast and keeps score of it
+- `src/weather_forecaster/cities.py` picks the forecast cities and makes their forecasts
+- `web/city.js` the town search on the live forecast's page
 - `scripts/` command-line entry points for downloading, baselines, training, charts and the live forecast
 - `notebooks/colab_train.ipynb` trains the CNN on a free Google Colab GPU
 - `notebooks/kaggle_train.ipynb` trains the stepper on a free Kaggle GPU
-- `models/` the trained stepper, the fixed maps it reads and the usual weather for each week, for the live forecast
-- `.github/workflows/live.yml` runs the live forecast every day and publishes it with GitHub Pages
-- `tests/` unit tests for the downloader, metrics, baselines, normalization, models, stepper, both training loops, single forecasts, the charts, the original data, the regridding, the open data and the live forecast
+- `models/` the trained stepper, the fixed maps it reads and the usual weather for each week, and the forecast cities, the places people look them up by and each city's usual temperature, for the live forecast
+- `.github/workflows/live.yml` runs the live forecast every day and publishes it to the `gh-pages` branch
+- `tests/` unit tests for the downloader, metrics, baselines, normalization, models, stepper, both training loops, single forecasts, the charts, the original data, the regridding, the open data, the live forecast and the city forecasts
 - `results/` scores written by the scripts, with those on the original data in `results/weatherbench1/` and the checks for the live forecast in `results/live/`
 - `figures/` charts and maps drawn from the scores and the trained stepper
 - `REPORT.md` the full write-up
@@ -95,6 +100,8 @@ The weather centre's analysis is not the same as ERA5, which the model trained o
 - NumPy, Zarr, gcsfs, h5py
 - Matplotlib
 - ecCodes for the GRIB files of the live data
+- Plain JavaScript for the town search, with no libraries
+- GeoNames for place names
 - GitHub Actions and GitHub Pages
 - pytest, ruff
 
@@ -166,4 +173,11 @@ To make today's live forecast and its page in `site/` (about 15 MB downloaded, u
 
 ```
 python scripts/live_forecast.py --site site
+```
+
+To pick the forecast cities again and measure their usual temperatures (3.5 MB downloaded from GeoNames and up to 2.6 GB of ERA5 averages read, with only a few MB kept):
+
+```
+python scripts/make_cities.py
+python scripts/city_climate.py
 ```

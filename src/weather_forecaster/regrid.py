@@ -1,4 +1,5 @@
-"""Conservative regridding from a fine latitude-longitude grid to the model's coarse one.
+"""Conservative regridding from a fine latitude-longitude grid to the model's coarse one, and
+reading a grid at scattered places.
 
 Each coarse cell becomes the area-weighted average of the fine cells it overlaps, with every
 fine cell counted by the share of its area that falls inside. WeatherBench 2 made the 64 x 32
@@ -90,3 +91,56 @@ class Regridder:
         field = np.asarray(field, dtype=np.float64)
         field = field[..., self.latitude_order, :][..., self.longitude_order]
         return self.latitude @ field @ self.longitude.T
+
+
+class Points:
+    """Reads fields at scattered places, blending the four grid points around each one.
+
+    The blend is bilinear in latitude and longitude. Longitude wraps around the globe, and a
+    place beyond the outermost row of latitudes takes that row. Like Regridder, the grid may
+    list its latitudes from north to south and its longitudes from -180.
+    """
+
+    def __init__(
+        self,
+        grid_latitude: np.ndarray,
+        grid_longitude: np.ndarray,
+        latitude: np.ndarray,
+        longitude: np.ndarray,
+    ):
+        grid_longitude = np.mod(np.asarray(grid_longitude, dtype=np.float64), 360)
+        latitude_order = np.argsort(grid_latitude)
+        longitude_order = np.argsort(grid_longitude)
+        rows = np.asarray(grid_latitude, dtype=np.float64)[latitude_order]
+        columns = grid_longitude[longitude_order]
+
+        latitude = np.clip(np.asarray(latitude, dtype=np.float64), rows[0], rows[-1])
+        south = np.clip(np.searchsorted(rows, latitude, side="right") - 1, 0, len(rows) - 2)
+        north_share = (latitude - rows[south]) / (rows[south + 1] - rows[south])
+
+        # a place west of the first column sits between the last column and the first, one
+        # turn later
+        longitude = np.mod(np.asarray(longitude, dtype=np.float64), 360)
+        longitude = np.where(longitude < columns[0], longitude + 360, longitude)
+        around = np.append(columns, columns[0] + 360)
+        west = np.clip(np.searchsorted(around, longitude, side="right") - 1, 0, len(columns) - 1)
+        east_share = (longitude - around[west]) / (around[west + 1] - around[west])
+        east = (west + 1) % len(columns)
+
+        # (place, corner) positions in the grid's own order, and how much each corner counts
+        self.rows = latitude_order[np.stack([south, south, south + 1, south + 1], axis=-1)]
+        self.columns = longitude_order[np.stack([west, east, west, east], axis=-1)]
+        self.weights = np.stack(
+            [
+                (1 - north_share) * (1 - east_share),
+                (1 - north_share) * east_share,
+                north_share * (1 - east_share),
+                north_share * east_share,
+            ],
+            axis=-1,
+        )
+
+    def __call__(self, field: np.ndarray) -> np.ndarray:
+        """(..., grid latitude, grid longitude) to (..., place)."""
+        corners = np.asarray(field)[..., self.rows, self.columns]
+        return (corners * self.weights).sum(axis=-1)
