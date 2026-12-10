@@ -12,7 +12,7 @@ Against published scores on the same benchmark, its 3-day and 5-day errors are l
 
 Two side studies back these numbers up. Training the same network without rollouts, with the compute matched, shows what rollout training adds: with rollouts the error is 3 to 10 percent higher at 6 hours but 9 to 13 percent lower at 3 and 5 days. And scoring the baselines on the original WeatherBench files reproduces 11 of the paper's 12 published baseline numbers exactly, which explains why scores on the newer copy of the data used here come out lower than published.
 
-The same network also runs as a live daily forecast. It starts from the European weather centre's free open data, regridded exactly the way the training data was made, and its maps are published every day with GitHub Pages and scored as the days they forecast arrive. Started from that analysis instead of ERA5, its error over the test years is 1 to 6 percent higher at 1 day and under 1 percent higher from 3 days on.
+The same network also runs as a live daily forecast. It starts from the European weather centre's free open data, regridded exactly the way the training data was made, and its maps are published every day with GitHub Pages and scored as the days they forecast arrive. Started from that analysis instead of ERA5, its error over the test years is 1 to 6 percent higher at 1 day and under 1 percent higher from 3 days on. Visitors can look up their town and get the forecast for the nearest of 1,648 cities, with each city's temperature shifted by how much warmer or colder it usually is than the model's coarse grid there.
 
 ## The Task
 
@@ -258,13 +258,23 @@ The page shows maps of Z500 and T2M 1, 2, 3, 5, 7 and 10 days ahead, as differen
 
 The whole run takes about 20 seconds on a laptop CPU, most of it downloading.
 
+### Forecasts for Towns
+
+The page also has a search: a visitor types their town and gets the forecast for the nearest city that has one (`cities.py`, `scripts/make_cities.py` and `web/city.js`). The towns come from GeoNames, every place with more than 15,000 people, 34,250 in all. The forecast cities are every city of at least 500,000 people and every capital, 1,281 of them. Then, going from the biggest town down, any town more than 300 km from all the cities picked so far is added, 367 regional centres such as Halifax, Minneapolis and Honolulu. Without them Honolulu's nearest forecast city would be Majuro, 3,700 km away. Now no town is more than 300 km from its forecast city, half are within 59 km, and 74 percent of the people in the list live within 50 km of one. Each town's forecast city is worked out in advance, so the search runs in the visitor's browser from a list of 1.5 MB and nothing they type is sent anywhere.
+
+The stepper's grid is too coarse for a town as it is. Read between the four nearest grid points, the temperature at a city is that of an area hundreds of kilometres across, and a city can be usually much warmer or colder than its area: higher up, on a coast, in a valley. So each city's temperature is shifted by its usual difference from its area, a standard way to bring a coarse forecast down to one place. `scripts/city_climate.py` reads WeatherBench 2's ERA5 averages for 1990 to 2019 on the 0.25 degree grid, at 00, 06, 12 and 18 UTC on the middle day of each week of the year. For every city it keeps that average read at the city, and the same field regridded to the stepper's grid the way the training data was made, then read at the city. The temperature at a city is the stepper's temperature there plus the difference between the two, for that week and time of day.
+
+The difference averages 1.7 K, about twice the stepper's own T2M error at 1 day, and is more than 3 K over the year for 13 percent of the cities. It is largest around mountains. Bogotá, Quito and La Paz are usually 9 to 10 K colder than the stepper's grid there, which averages them with the lowlands around them. Peshawar, at the foot of the Hindu Kush, is 11 K warmer, because its grid area takes in the mountains.
+
+Wind and sea-level pressure are read from the grid as they are, as the weather of the wider area, and the stepper does not forecast rain, snow or cloud. Each day's run writes the 40 forecast steps of every city to a file of 1.6 MB, about 400 KB compressed, which the page loads only once a town is picked. It shows a chart of the temperature every 6 hours against the usual, and a table of each day in the city's own time zone.
+
 ## Engineering
 
 - Data: only the channels and years asked for are downloaded, in blocks that line up with the bucket's chunks, so each pressure-level variable is read once for all of its levels. Finished blocks are recorded, so an interrupted download picks up where it stopped, and a channel is listed as available only once all of it is in. The downloader for the original files resumes the same way and checks that every hour of every year is present.
 - Free GPUs: the CNNs trained on Google Colab and the stepper on Kaggle, from notebooks that clone this repository and call the same scripts. Kaggle runs continue with the browser closed.
 - Resuming: training saves its full state after every epoch, and the shuffle depends only on the seed and the epoch, so a resumed run ends with exactly the weights an uninterrupted one would have. A time budget stops training before an epoch that would not finish inside the session limit, so a run always ends with a model.
 - Safe checkpoints: saved models hold only tensors and plain values, so they load with PyTorch's safe loader, which refuses anything that could run code.
-- Tests: 108 pytest tests cover the downloaders, metrics, baselines, normalization, models, rollouts, both training loops, single forecasts, the charts, the original data, the regridding, the open data and the live forecast, on small fake datasets that need no network. ruff checks the style.
+- Tests: 126 pytest tests cover the downloaders, metrics, baselines, normalization, models, rollouts, both training loops, single forecasts, the charts, the original data, the regridding, the open data, the live forecast and the city forecasts, on small fake datasets that need no network. ruff checks the style.
 - The live job: on pull requests that touch the live forecast, the same GitHub Actions job runs a real forecast without publishing it, so the whole pipeline is tested on a clean machine before it goes live. It installs the CPU build of PyTorch, which is much smaller than the default.
 - Reproducibility: every score in `results/` is written by a script and every figure is drawn from those files, and redrawing them gives byte-identical images. The trained stepper, downloaded from Kaggle, reproduces its Kaggle test scores on a laptop to within 0.02 percent.
 
@@ -278,12 +288,14 @@ The whole run takes about 20 seconds on a laptop CPU, most of it downloading.
 - Only RMSE is reported. WeatherBench also uses the anomaly correlation, which `metrics.py` implements but the results here do not include.
 - The first network only sees Z500 and T850 and predicts one fixed lead time per trained network. Both CNNs ran to the 30-epoch limit with the validation loss still falling slowly.
 - The live forecast is scored against the European weather centre's analysis rather than ERA5, so its scores are close to the test-year ones but not the same measure.
+- The town forecasts are not checked against weather measured in the towns. The temperature shift corrects how a city usually differs from its area, not how a given day's weather does, and wind and pressure are for the whole area.
 - GitHub pauses scheduled jobs in a public repository after 60 days without activity. The live forecast then stops until the job is turned back on in the Actions tab.
 
 ## References
 
 - Bi, K., Xie, L., Zhang, H., Chen, X., Gu, X. and Tian, Q. (2023). Accurate medium-range global weather forecasting with 3D neural networks. Nature 619.
 - Clare, M. C. A., Jamil, O. and Morcrette, C. J. (2021). Combining distribution-based neural networks to predict weather forecast probabilities. Quarterly Journal of the Royal Meteorological Society 147.
+- GeoNames geographical database, [geonames.org](https://www.geonames.org/), licensed under CC BY 4.0.
 - Hersbach, H. et al. (2020). The ERA5 global reanalysis. Quarterly Journal of the Royal Meteorological Society 146.
 - Lam, R. et al. (2023). Learning skillful medium-range global weather forecasting. Science 382.
 - Rasp, S., Dueben, P. D., Scher, S., Weyn, J. A., Mouatadid, S. and Thuerey, N. (2020). WeatherBench: a benchmark data set for data-driven weather forecasting. Journal of Advances in Modeling Earth Systems 12. [arXiv:2002.00469](https://arxiv.org/abs/2002.00469)
