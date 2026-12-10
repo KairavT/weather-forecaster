@@ -1,0 +1,50 @@
+{
+ "source": "GeoNames cities15000 (geonames.org, CC BY 4.0), downloaded 2026-12-10",
+ "places": 34250,
+ "cities": 1648,
+ "major_cities": 1281,
+ "towns_added_within_reach": 367,
+ "smaller_capitals": 113,
+ "median_km": 58.862460791669875,
+ "share_of_places_within_km": {
+  "25": 0.2907153284671533,
+  "50": 0.4511240875912409,
+  "100": 0.6884379562043795,
+  "200": 0.9495474452554744,
+  "300": 1.0
+ },
+ "share_of_people_within_km": {
+  "25": 0.6573708282823968,
+  "50": 0.7359178367184062,
+  "100": 0.8522619355734631,
+  "200": 0.9770304963111,
+  "300": 1.0
+ },
+ "farthest": [
+  {
+   "place": "Santiago Tuxtla, MX",
+   "city": "Tuxtla, MX",
+   "km": 300
+  },
+  {
+   "place": "Ibipeba, BR",
+   "city": "Petrolina, BR",
+   "km": 299
+  },
+  {
+   "place": "Sonāri, IN",
+   "city": "Nyingchi, CN",
+   "km": 299
+  },
+  {
+   "place": "Sifra, ET",
+   "city": "Gonder, ET",
+   "km": 299
+  },
+  {
+   "place": "Sibsāgar, IN",
+   "city": "Nyingchi, CN",
+   "km": 298
+  }
+ ]
+}
