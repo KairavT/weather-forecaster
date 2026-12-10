@@ -1,0 +1,57 @@
+{
+ "source": "gs://weatherbench2/datasets/era5-hourly-climatology/1990-2019_6h_1440x721.zarr",
+ "cities": 1648,
+ "mean_absolute_difference_k": 1.7289019280856597,
+ "mean_absolute_yearly_difference_k": 1.4549900935582352,
+ "share_of_cities_with_yearly_difference_over_k": {
+  "1": 0.4162621359223301,
+  "2": 0.22269417475728157,
+  "3": 0.1341019417475728,
+  "5": 0.06310679611650485
+ },
+ "largest_difference_k": 15.30389404296875,
+ "colder_than_area": [
+  {
+   "city": "Cuenca, EC",
+   "kelvin": -11.79
+  },
+  {
+   "city": "Bogotá, CO",
+   "kelvin": -10.06
+  },
+  {
+   "city": "Quito, EC",
+   "kelvin": -9.48
+  },
+  {
+   "city": "Soacha, CO",
+   "kelvin": -9.12
+  },
+  {
+   "city": "La Paz, BO",
+   "kelvin": -8.94
+  }
+ ],
+ "warmer_than_area": [
+  {
+   "city": "Gujangbagh, CN",
+   "kelvin": 12.09
+  },
+  {
+   "city": "Peshawar, PK",
+   "kelvin": 11.08
+  },
+  {
+   "city": "Qiemo, CN",
+   "kelvin": 10.13
+  },
+  {
+   "city": "Andijon, UZ",
+   "kelvin": 10.05
+  },
+  {
+   "city": "Morādābād, IN",
+   "kelvin": 9.94
+  }
+ ]
+}

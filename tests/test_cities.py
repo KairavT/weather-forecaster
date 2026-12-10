@@ -4,6 +4,7 @@ import pytest
 from weather_forecaster.cities import (
     EARTH_RADIUS_KM,
     cities_table,
+    city_and_area,
     distance_km,
     is_major,
     nearest,
@@ -13,6 +14,7 @@ from weather_forecaster.cities import (
     read_regions,
     search_key,
 )
+from weather_forecaster.regrid import Points, Regridder
 
 # name, ascii name, latitude, longitude, feature code, country, region code, population, timezone
 ROWS = [
@@ -119,3 +121,21 @@ def test_cities_table_keeps_what_the_forecast_needs(places):
             "timezone": "America/Toronto",
         }
     ]
+
+
+def test_a_city_on_a_warm_spot_is_warmer_than_the_area_around_it():
+    fine_lat, fine_lon = np.linspace(-90, 90, 73), np.arange(0, 360, 2.5)
+    coarse_lat, coarse_lon = np.arange(-87.1875, 90, 5.625), np.arange(0, 360, 5.625)
+    field = np.full((2, len(fine_lat), len(fine_lon)), 280.0)
+    field[:, 52, 40] += 5  # a warm spot at 40 N, 100 E
+    latitude, longitude = np.array([40.0, -30.0]), np.array([100.0, 200.0])
+    city, area = city_and_area(
+        field,
+        Points(fine_lat, fine_lon, latitude, longitude),
+        Regridder(fine_lat, fine_lon, coarse_lat, coarse_lon),
+        Points(coarse_lat, coarse_lon, latitude, longitude),
+    )
+    np.testing.assert_allclose(city, [[285.0, 280.0], [285.0, 280.0]])
+    # the grid spreads the warm spot over a much bigger area
+    assert 280 < area[0, 0] < 282
+    np.testing.assert_allclose(area[:, 1], 280.0)

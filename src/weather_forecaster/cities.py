@@ -21,6 +21,8 @@ from pathlib import Path
 
 import numpy as np
 
+from weather_forecaster.regrid import Points, Regridder
+
 GEONAMES_URL = "https://download.geonames.org/export/dump/"
 PLACES_FILE = "cities15000"  # every place with more than 15,000 people, and every capital
 REGIONS_FILE = "admin1CodesASCII.txt"
@@ -33,6 +35,8 @@ GONE = {"PPLH", "PPLQ", "PPLW", "PPLCH"}
 PART = "PPLX"
 CAPITAL = "PPLC"
 EARTH_RADIUS_KM = 6371.0
+# the usual temperatures are kept at these hours of the day, which are the forecast's
+HOURS = [0, 6, 12, 18]
 
 
 @dataclass
@@ -213,3 +217,15 @@ def cities_table(cities: Places, source: str) -> dict:
             for i in range(len(cities))
         ],
     }
+
+
+def city_and_area(
+    field: np.ndarray, city: Points, regridder: Regridder, area: Points
+) -> tuple[np.ndarray, np.ndarray]:
+    """A fine field read at the cities, and the same field as the stepper's grid sees it there.
+
+    city reads the fine grid at the cities, regridder takes the fine grid to the stepper's, the
+    way the training data was made, and area reads the stepper's grid at the cities. Both
+    results are (..., city).
+    """
+    return city(field), area(regridder(field))
