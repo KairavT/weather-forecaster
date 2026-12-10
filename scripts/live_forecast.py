@@ -13,12 +13,14 @@ site folder with GitHub Pages.
 
 import argparse
 import json
+import shutil
 from datetime import UTC, datetime
 from pathlib import Path
 
 import numpy as np
 
-from weather_forecaster.era5 import PRESETS
+from weather_forecaster.cities import city_forecasts, load_cities
+from weather_forecaster.era5 import PRESETS, STEP_HOURS
 from weather_forecaster.live import (
     LEAD_DAYS,
     SCORED,
@@ -183,7 +185,8 @@ def main() -> None:
         index=index,
     )
     check_state(model, state)
-    kept = daily(model, forecast(model, state, start, LEAD_DAYS[-1] * STEPS_PER_DAY))
+    steps = forecast(model, state, start, LEAD_DAYS[-1] * STEPS_PER_DAY)
+    kept = daily(model, steps)
 
     archive = args.site / "archive"
     scores_path = args.site / "scores.json"
@@ -195,6 +198,20 @@ def main() -> None:
     scores_path.write_text(json.dumps(scores, indent=1) + "\n")
     save_forecast(archive, start, kept)
     prune(archive, start)
+
+    cities = city_forecasts(
+        load_cities(args.models),
+        model.latitude,
+        model.longitude,
+        model.config.channels,
+        steps,
+        start,
+        STEP_HOURS,
+    )
+    (args.site / "cities.json").write_text(
+        json.dumps(cities, ensure_ascii=False, separators=(",", ":")) + "\n"
+    )
+    shutil.copyfile(args.models / "places.json", args.site / "places.json")
 
     valid = start + np.timedelta64(24, "h") * np.array(LEAD_DAYS)
     difference = kept - usual(model, valid)
@@ -231,7 +248,10 @@ def main() -> None:
     (args.site / "forecast.json").write_text(
         json.dumps({"start": str(start), "made": str(now), "scored": len(new)}, indent=1) + "\n"
     )
-    print(f"forecast from {start}, {len(new)} earlier forecasts scored, wrote {args.site}")
+    print(
+        f"forecast from {start} for the globe and {len(cities['cities'])} cities, "
+        f"{len(new)} earlier forecasts scored, wrote {args.site}"
+    )
 
 
 if __name__ == "__main__":

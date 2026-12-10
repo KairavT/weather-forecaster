@@ -1,18 +1,24 @@
+import json
+
 import numpy as np
 import pytest
 
 from weather_forecaster.cities import (
     EARTH_RADIUS_KM,
+    HOURS,
     cities_table,
     city_and_area,
+    city_forecasts,
     distance_km,
     is_major,
+    load_cities,
     nearest,
     pick_cities,
     places_table,
     read_places,
     read_regions,
     search_key,
+    wind,
 )
 from weather_forecaster.regrid import Points, Regridder
 
@@ -139,3 +145,91 @@ def test_a_city_on_a_warm_spot_is_warmer_than_the_area_around_it():
     # the grid spreads the warm spot over a much bigger area
     assert 280 < area[0, 0] < 282
     np.testing.assert_allclose(area[:, 1], 280.0)
+
+
+COARSE_LAT, COARSE_LON = np.arange(-87.1875, 90, 5.625), np.arange(0, 360, 5.625)
+CHANNELS = [
+    "geopotential_500",
+    "2m_temperature",
+    "10m_u_component_of_wind",
+    "10m_v_component_of_wind",
+    "mean_sea_level_pressure",
+]
+
+
+def write_cities(directory, offsets):
+    """Cities in models/, each usually offsets[c] kelvin warmer than its area."""
+    cities = [
+        {
+            "name": f"City {c}",
+            "region": "",
+            "country": "CA",
+            "latitude": 10.0 * c,
+            "longitude": 20.0 * c,
+            "population": 1,
+            "timezone": "UTC",
+        }
+        for c in range(len(offsets))
+    ]
+    (directory / "cities.json").write_text(json.dumps({"source": "test", "cities": cities}))
+    week = np.arange(54, dtype=np.float32)[:, None, None]
+    usual = (260 + week) * np.ones((1, len(HOURS), len(offsets)), dtype=np.float32)
+    np.savez(
+        directory / "city_climate.npz",
+        usual=usual,
+        area_usual=usual - np.array(offsets, dtype=np.float32),
+        hours=np.array(HOURS),
+    )
+    return load_cities(directory)
+
+
+def test_wind_speed_and_where_it_comes_from():
+    speed, direction = wind(np.array([10.0, 0.0, -3.0]), np.array([0.0, -5.0, 0.0]))
+    np.testing.assert_allclose(speed, [36.0, 18.0, 10.8])
+    # a wind blowing east comes from the west, one blowing south from the north
+    np.testing.assert_allclose(direction, [270.0, 0.0, 90.0])
+
+
+def test_cities_load_with_their_usual_temperatures(tmp_path):
+    cities = write_cities(tmp_path, [3.0, -1.0])
+    assert [city["name"] for city in cities.cities] == ["City 0", "City 1"]
+    np.testing.assert_allclose(cities.latitude, [0.0, 10.0])
+    assert cities.usual.shape == (54, 4, 2)
+    np.savez(
+        tmp_path / "city_climate.npz",
+        usual=cities.usual[..., :1],
+        area_usual=cities.area_usual[..., :1],
+        hours=np.array(HOURS),
+    )
+    with pytest.raises(ValueError, match="another list of cities"):
+        load_cities(tmp_path)
+
+
+def test_city_forecasts_add_each_city_usual_difference_from_its_area(tmp_path):
+    cities = write_cities(tmp_path, [3.0, -1.0])
+    steps = np.zeros((8, len(CHANNELS), len(COARSE_LAT), len(COARSE_LON)), dtype=np.float32)
+    steps[:, 1], steps[:, 2], steps[:, 4] = 280.0, 10.0, 101300.0
+    start = np.datetime64("2026-12-09T00", "h")
+    result = city_forecasts(cities, COARSE_LAT, COARSE_LON, CHANNELS, steps, start, 6)
+    assert result["start"] == "2026-12-09T00" and result["step_hours"] == 6
+    first, second = result["cities"]
+    assert first["name"] == "City 0" and first["timezone"] == "UTC"
+    np.testing.assert_allclose(first["temperature"], [283 - 273.15] * 8, atol=0.05)
+    np.testing.assert_allclose(second["temperature"], [279 - 273.15] * 8, atol=0.05)
+    # 9 to 11 December 2026 are in ISO week 50
+    np.testing.assert_allclose(first["usual"], [310 - 273.15] * 8, atol=0.05)
+    assert first["wind"] == [36] * 8 and first["from"] == [270] * 8
+    assert first["pressure"] == [1013] * 8
+    # rounded to what is shown, without float32 left-overs like 36.849998474121094
+    assert all(len(str(value)) <= 5 for value in first["usual"] + first["temperature"])
+
+
+def test_city_forecasts_need_usual_temperatures_at_every_hour(tmp_path):
+    cities = write_cities(tmp_path, [0.0])
+    steps = np.zeros((4, len(CHANNELS), len(COARSE_LAT), len(COARSE_LON)), dtype=np.float32)
+    start = np.datetime64("2026-12-09T00", "h")
+    with pytest.raises(ValueError, match="hours of the day"):
+        city_forecasts(cities, COARSE_LAT, COARSE_LON, CHANNELS, steps, start, 3)
+    steps[:, 1] = np.nan
+    with pytest.raises(ValueError, match="missing values"):
+        city_forecasts(cities, COARSE_LAT, COARSE_LON, CHANNELS, steps, start, 6)

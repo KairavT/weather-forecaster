@@ -15,12 +15,14 @@ of the year and the time of day, measured on ERA5's 0.25 degree grid (scripts/ci
 from __future__ import annotations
 
 import csv
+import json
 import unicodedata
 from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
 
+from weather_forecaster import baselines
 from weather_forecaster.regrid import Points, Regridder
 
 GEONAMES_URL = "https://download.geonames.org/export/dump/"
@@ -229,3 +231,101 @@ def city_and_area(
     results are (..., city).
     """
     return city(field), area(regridder(field))
+
+
+@dataclass
+class Cities:
+    """The forecast cities with their usual temperatures, as models/ keeps them.
+
+    usual is the city's own usual temperature in kelvin, and area_usual the usual temperature of
+    the stepper's grid at the city, both (week, hour, city) with weeks indexed by ISO week and
+    hours as in HOURS.
+    """
+
+    cities: list[dict]
+    latitude: np.ndarray
+    longitude: np.ndarray
+    usual: np.ndarray
+    area_usual: np.ndarray
+
+
+def load_cities(directory: Path) -> Cities:
+    """Load models/cities.json and models/city_climate.npz."""
+    cities = json.loads((directory / "cities.json").read_text())["cities"]
+    with np.load(directory / "city_climate.npz") as saved:
+        if list(saved["hours"]) != HOURS:
+            raise ValueError("city_climate.npz keeps other hours of the day")
+        usual, area_usual = saved["usual"], saved["area_usual"]
+    if usual.shape[-1] != len(cities) or area_usual.shape != usual.shape:
+        raise ValueError("city_climate.npz was made for another list of cities")
+    return Cities(
+        cities,
+        np.array([city["latitude"] for city in cities]),
+        np.array([city["longitude"] for city in cities]),
+        usual,
+        area_usual,
+    )
+
+
+def wind(u: np.ndarray, v: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Speed in km/h and the direction the wind blows from, in degrees clockwise from north."""
+    speed = np.hypot(u, v) * 3.6
+    direction = np.mod(270 - np.rad2deg(np.arctan2(v, u)), 360)
+    return speed, direction
+
+
+def city_forecasts(
+    cities: Cities,
+    grid_latitude: np.ndarray,
+    grid_longitude: np.ndarray,
+    channels: list[str],
+    steps: np.ndarray,
+    start: np.datetime64,
+    step_hours: int,
+) -> dict:
+    """Every city's forecast, for the page.
+
+    steps is the forecast, (step, channel, latitude, longitude), with step k valid
+    (k + 1) * step_hours after start. Temperatures are in degrees Celsius, wind in km/h and the
+    direction it blows from, and sea-level pressure in hPa.
+    """
+    valid = np.datetime64(start, "h") + np.timedelta64(step_hours, "h") * np.arange(
+        1, len(steps) + 1
+    )
+    hours = (valid - valid.astype("datetime64[D]")).astype(np.int64)
+    if not set(hours) <= set(HOURS):
+        raise ValueError("the forecast reaches hours of the day without usual temperatures")
+    week, hour = baselines.iso_week(valid), np.searchsorted(HOURS, hours)
+    points = Points(grid_latitude, grid_longitude, cities.latitude, cities.longitude)
+
+    def at(channel: str) -> np.ndarray:
+        return points(steps[:, channels.index(channel)])  # (step, city)
+
+    usual = cities.usual[week, hour]
+    temperature = at("2m_temperature") + usual - cities.area_usual[week, hour]
+    speed, direction = wind(at("10m_u_component_of_wind"), at("10m_v_component_of_wind"))
+    direction = np.mod(np.round(direction), 360)  # so north is never 360
+    pressure = at("mean_sea_level_pressure") / 100
+    if not all(np.isfinite(values).all() for values in (temperature, usual, speed, pressure)):
+        raise ValueError("a city forecast has missing values")
+
+    def rounded(values: np.ndarray, decimals: int) -> list:
+        values = np.round(np.asarray(values, dtype=np.float64), decimals)
+        return values.astype(int).tolist() if decimals == 0 else values.tolist()
+
+    forecasts = []
+    for c, city in enumerate(cities.cities):
+        forecasts.append(
+            {
+                "name": city["name"],
+                "region": city["region"],
+                "country": city["country"],
+                "timezone": city["timezone"],
+                "temperature": rounded(temperature[:, c] - 273.15, 1),
+                "usual": rounded(usual[:, c] - 273.15, 1),
+                "wind": rounded(speed[:, c], 0),
+                "from": rounded(direction[:, c], 0),
+                "pressure": rounded(pressure[:, c], 0),
+            }
+        )
+    return {"start": str(np.datetime64(start, "h")), "step_hours": step_hours, "cities": forecasts}
