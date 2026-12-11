@@ -145,6 +145,7 @@ label {{ display: block; font-size: 14px; color: #52514e; margin-bottom: 4px; }}
   background: #fff; cursor: pointer; }}
 .units button[aria-pressed="true"] {{ background: #0b0b0b; border-color: #0b0b0b; color: #fff; }}
 #city h3 {{ font-size: 18px; margin: 24px 0 4px; }}
+#city h4 {{ font-size: 15px; margin: 24px 0 4px; }}
 #city svg {{ display: block; width: 100%; height: auto; margin: 8px 0 16px; }}
 #city svg text {{ font-size: 12px; fill: #52514e; }}
 #city .grid {{ stroke: #e1e0d9; }}
