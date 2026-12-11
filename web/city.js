@@ -285,8 +285,7 @@
     return picture;
   }
 
-  function table(city, days, unit) {
-    const head = ["Day", "Low", "High", "Vs usual", "Wind", "Pressure"];
+  function table(head, rows) {
     const element = document.createElement("table");
     const headRow = element.createTHead().insertRow();
     for (const text of head) {
@@ -295,29 +294,42 @@
       headRow.append(cell);
     }
     const body = element.createTBody();
-    for (const day of days.list) {
-      if (day.steps.length !== days.stepsPerDay) continue;
-      const pick = (values) => day.steps.map((step) => values[step]);
-      const temperatures = pick(city.temperature).map(unit.temperature);
-      const difference = mean(pick(city.temperature).map((value, i) => value - pick(city.usual)[i]));
-      const wind = averageWind(pick(city.wind), pick(city.from));
+    for (const cells of rows) {
       const row = body.insertRow();
-      for (const text of [
-        day.label,
-        degrees(Math.min(...temperatures)),
-        degrees(Math.max(...temperatures)),
-        signed(unit.difference(difference)),
-        `${wind.from} ${Math.round(unit.wind(wind.speed))} ${unit.windLabel}`,
-        `${unit.pressure(mean(pick(city.pressure)))} ${unit.pressureLabel}`,
-      ]) {
-        row.insertCell().textContent = text;
-      }
+      for (const text of cells) row.insertCell().textContent = text;
     }
     // a narrow screen scrolls the table sideways rather than squeezing it
     const wrapper = document.createElement("div");
     wrapper.className = "table-wrap";
     wrapper.append(element);
     return wrapper;
+  }
+
+  // what both tables say about some steps: the difference from usual, the wind, the pressure
+  function averages(city, steps, unit) {
+    const pick = (values) => steps.map((step) => values[step]);
+    const wind = averageWind(pick(city.wind), pick(city.from));
+    return [
+      signed(unit.difference(mean(steps.map((step) => city.temperature[step] - city.usual[step])))),
+      `${wind.from} ${Math.round(unit.wind(wind.speed))} ${unit.windLabel}`,
+      `${unit.pressure(mean(pick(city.pressure)))} ${unit.pressureLabel}`,
+    ];
+  }
+
+  function dailyTable(city, days, unit) {
+    const whole = days.list.filter((day) => day.steps.length === days.stepsPerDay);
+    return table(
+      ["Day", "Low", "High", "Vs usual", "Wind", "Pressure"],
+      whole.map((day) => {
+        const temperatures = day.steps.map((step) => unit.temperature(city.temperature[step]));
+        return [
+          day.label,
+          degrees(Math.min(...temperatures)),
+          degrees(Math.max(...temperatures)),
+          ...averages(city, day.steps, unit),
+        ];
+      }),
+    );
   }
 
   function show() {
@@ -338,7 +350,7 @@
     }
     parts.push(
       chart(city, days, unit),
-      table(city, days, unit),
+      dailyTable(city, days, unit),
       paragraph(
         `Days are in ${city.name}'s local time. Low and high are the lowest and highest of the ` +
           "four forecast times each day, so the real ones are usually a little further apart.",
