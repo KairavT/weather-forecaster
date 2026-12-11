@@ -266,7 +266,7 @@ The stepper's grid is too coarse for a town as it is. Read between the four near
 
 The difference averages 1.7 K, about twice the stepper's own T2M error at 1 day, and is more than 3 K over the year for 13 percent of the cities. It is largest around mountains. Bogotá, Quito and La Paz are usually 9 to 10 K colder than the stepper's grid there, which averages them with the lowlands around them. Peshawar, at the foot of the Hindu Kush, is 11 K warmer, because its grid area takes in the mountains.
 
-Wind and sea-level pressure are read from the grid as they are, as the weather of the wider area, and the stepper does not forecast rain, snow or cloud. Each day's run writes the 40 forecast steps of every city to a file of 1.6 MB, about 400 KB compressed, which the page loads only once a town is picked. It shows a chart of the temperature every 6 hours against the usual, and a table of each day in the city's own time zone.
+Wind and sea-level pressure are read from the grid as they are, as the weather of the wider area, and the stepper does not forecast rain, snow or cloud. Each day's run writes the 40 forecast steps of every city to a file of 1.6 MB, about 400 KB compressed, which the page loads only once a town is picked. It shows a table of the next 2 days in 6-hour steps, counted from when the visitor looks, then a chart of the temperature over all 10 days against the usual and a table of each day. Times and days are in the city's own time zone. Nothing is filled in between the steps, because the stepper forecasts only every 6 hours.
 
 ## Engineering
 
