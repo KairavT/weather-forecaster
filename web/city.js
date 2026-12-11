@@ -11,6 +11,7 @@
   const output = document.getElementById("city");
   const unitButtons = [...document.querySelectorAll("[data-units]")];
   const MAX_SUGGESTIONS = 8;
+  const SOON_DAYS = 2; // how far ahead the table of single steps goes
   const SVG = "http://www.w3.org/2000/svg";
   const MINUS = "−";
   const COMPASS = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
@@ -135,6 +136,12 @@
         return item;
       }),
     );
+  }
+
+  function subheading(text) {
+    const element = document.createElement("h4");
+    element.textContent = text;
+    return element;
   }
 
   function paragraph(text, className) {
@@ -285,8 +292,7 @@
     return picture;
   }
 
-  function table(city, days, unit) {
-    const head = ["Day", "Low", "High", "Vs usual", "Wind", "Pressure"];
+  function table(head, rows) {
     const element = document.createElement("table");
     const headRow = element.createTHead().insertRow();
     for (const text of head) {
@@ -295,29 +301,81 @@
       headRow.append(cell);
     }
     const body = element.createTBody();
-    for (const day of days.list) {
-      if (day.steps.length !== days.stepsPerDay) continue;
-      const pick = (values) => day.steps.map((step) => values[step]);
-      const temperatures = pick(city.temperature).map(unit.temperature);
-      const difference = mean(pick(city.temperature).map((value, i) => value - pick(city.usual)[i]));
-      const wind = averageWind(pick(city.wind), pick(city.from));
+    for (const cells of rows) {
       const row = body.insertRow();
-      for (const text of [
-        day.label,
-        degrees(Math.min(...temperatures)),
-        degrees(Math.max(...temperatures)),
-        signed(unit.difference(difference)),
-        `${wind.from} ${Math.round(unit.wind(wind.speed))} ${unit.windLabel}`,
-        `${unit.pressure(mean(pick(city.pressure)))} ${unit.pressureLabel}`,
-      ]) {
-        row.insertCell().textContent = text;
-      }
+      for (const text of cells) row.insertCell().textContent = text;
     }
     // a narrow screen scrolls the table sideways rather than squeezing it
     const wrapper = document.createElement("div");
     wrapper.className = "table-wrap";
     wrapper.append(element);
     return wrapper;
+  }
+
+  // what both tables say about some steps: the difference from usual, the wind, the pressure
+  function averages(city, steps, unit) {
+    const pick = (values) => steps.map((step) => values[step]);
+    const wind = averageWind(pick(city.wind), pick(city.from));
+    return [
+      signed(unit.difference(mean(steps.map((step) => city.temperature[step] - city.usual[step])))),
+      `${wind.from} ${Math.round(unit.wind(wind.speed))} ${unit.windLabel}`,
+      `${unit.pressure(mean(pick(city.pressure)))} ${unit.pressureLabel}`,
+    ];
+  }
+
+  // a forecast time on the city's own clock, like "Thu 10 Dec, 7 pm"
+  function clock(zone) {
+    const day = new Intl.DateTimeFormat("en-GB", {
+      timeZone: zone,
+      weekday: "short",
+      day: "numeric",
+      month: "short",
+    });
+    const time = new Intl.DateTimeFormat("en-US", {
+      timeZone: zone,
+      hour: "numeric",
+      minute: "2-digit",
+    });
+    return (when) => {
+      const parts = Object.fromEntries(time.formatToParts(when).map(({ type, value }) => [type, value]));
+      const minutes = parts.minute === "00" ? "" : `:${parts.minute}`;
+      return `${day.format(when)}, ${parts.hour}${minutes} ${parts.dayPeriod.toLowerCase()}`;
+    };
+  }
+
+  // the steps still to come over the next days, none once the forecast has run out
+  function stepsAhead(times, stepsPerDay) {
+    const now = Date.now();
+    const steps = times.map((_, step) => step).filter((step) => times[step].getTime() > now);
+    return steps.slice(0, SOON_DAYS * stepsPerDay);
+  }
+
+  function stepTable(city, times, steps, unit) {
+    const format = clock(city.timezone);
+    return table(
+      ["Time", "Temperature", "Vs usual", "Wind", "Pressure"],
+      steps.map((step) => [
+        format(times[step]),
+        degrees(unit.temperature(city.temperature[step])),
+        ...averages(city, [step], unit),
+      ]),
+    );
+  }
+
+  function dailyTable(city, days, unit) {
+    const whole = days.list.filter((day) => day.steps.length === days.stepsPerDay);
+    return table(
+      ["Day", "Low", "High", "Vs usual", "Wind", "Pressure"],
+      whole.map((day) => {
+        const temperatures = day.steps.map((step) => unit.temperature(city.temperature[step]));
+        return [
+          day.label,
+          degrees(Math.min(...temperatures)),
+          degrees(Math.max(...temperatures)),
+          ...averages(city, day.steps, unit),
+        ];
+      }),
+    );
   }
 
   function show() {
@@ -336,11 +394,19 @@
         paragraph(`${city.name} is the nearest city with a forecast to ${place.label}, ${place.km} km away.`),
       );
     }
+    const ahead = stepsAhead(times, days.stepsPerDay);
+    if (ahead.length) {
+      parts.push(
+        subheading(`Next ${SOON_DAYS} days, every ${data.step_hours} hours`),
+        stepTable(city, times, ahead, unit),
+      );
+    }
     parts.push(
+      subheading(`All ${times.length / days.stepsPerDay} days`),
       chart(city, days, unit),
-      table(city, days, unit),
+      dailyTable(city, days, unit),
       paragraph(
-        `Days are in ${city.name}'s local time. Low and high are the lowest and highest of the ` +
+        `Days and times are ${city.name}'s local time. Low and high are the lowest and highest of the ` +
           "four forecast times each day, so the real ones are usually a little further apart.",
         "small",
       ),
