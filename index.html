@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Weather Forecaster: global forecast from 11 Dec 2026</title>
+<style>
+body { margin: 0; background: #fcfcfb; color: #0b0b0b;
+  font-family: "Helvetica Neue", Helvetica, Arial, sans-serif; line-height: 1.5; }
+main { max-width: 1000px; margin: 0 auto; padding: 32px 20px 48px; }
+h1 { font-size: 28px; margin: 0 0 8px; }
+h2 { font-size: 20px; margin: 40px 0 8px; }
+p { color: #52514e; max-width: 760px; }
+img { width: 100%; height: auto; margin: 16px 0; }
+table { border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
+th, td { padding: 6px 12px; text-align: right; border-bottom: 1px solid #e1e0d9; }
+th { color: #52514e; font-weight: normal; }
+a { color: #2a78d6; }
+.small { font-size: 13px; color: #898781; }
+label { display: block; font-size: 14px; color: #52514e; margin-bottom: 4px; }
+.search { max-width: 440px; }
+.search input { width: 100%; box-sizing: border-box; font: inherit; padding: 8px 10px;
+  border: 1px solid #c3c2b7; border-radius: 6px; background: #fff; }
+#suggestions { list-style: none; margin: 4px 0 0; padding: 0; }
+#suggestions button { display: block; width: 100%; text-align: left; font: inherit;
+  padding: 6px 10px; border: 0; border-bottom: 1px solid #e1e0d9; background: #fff;
+  cursor: pointer; }
+#suggestions button:hover, #suggestions button:focus { background: #eef4fc; outline: none; }
+.units { margin: 12px 0; }
+.units button { font: inherit; font-size: 13px; padding: 4px 10px; border: 1px solid #c3c2b7;
+  background: #fff; cursor: pointer; }
+.units button[aria-pressed="true"] { background: #0b0b0b; border-color: #0b0b0b; color: #fff; }
+#city h3 { font-size: 18px; margin: 24px 0 4px; }
+#city h4 { font-size: 15px; margin: 24px 0 4px; }
+#city svg { display: block; width: 100%; height: auto; margin: 8px 0 16px; }
+#city svg text { font-size: 12px; fill: #52514e; }
+#city .grid { stroke: #e1e0d9; }
+#city .day { stroke: #c3c2b7; stroke-dasharray: 2 3; }
+#city .forecast { fill: none; stroke: #2a78d6; stroke-width: 2; }
+#city .usual { fill: none; stroke: #898781; stroke-width: 1.5; stroke-dasharray: 5 4; }
+#city th:first-child, #city td:first-child { text-align: left; }
+#city th, #city td { white-space: nowrap; }
+.table-wrap { overflow-x: auto; }
+</style>
+<script src="city.js" defer></script>
+</head>
+<body>
+<main>
+<h1>Global weather forecast</h1>
+<p>Started from the analysis at 00:00 UTC on Friday 11 December 2026, and run 10 days ahead by a neural
+network with 2.4 million parameters on a grid 5.625 degrees wide. It is a learning project,
+not an official forecast.</p>
+<h2>Your town</h2>
+<p>Type a town or city to see the forecast for the nearest of the 1,648 cities it covers:
+every city of at least 500,000 people, every capital, and the biggest town wherever those are
+more than 300 km away.</p>
+<div class="search">
+<label for="place">Town or city</label>
+<input id="place" type="search" autocomplete="off" spellcheck="false"
+  placeholder="Start typing, like Waterloo" aria-controls="suggestions">
+<ul id="suggestions"></ul>
+</div>
+<div class="units" role="group" aria-label="Units">
+<button type="button" data-units="metric" aria-pressed="true">°C, km/h</button>
+<button type="button" data-units="us" aria-pressed="false">°F, mph</button>
+</div>
+<div id="city" aria-live="polite"></div>
+<noscript><p>The town search needs JavaScript.</p></noscript>
+<p class="small">The network forecasts the average over areas hundreds of kilometres across. To
+get closer to the city itself, its temperature is shifted by how much warmer or colder the city
+usually is than that area at the same time of year and day, from ERA5 averages for 1990 to 2019
+on a 25 km grid. Wind and pressure are for the wider area. The network does not forecast rain,
+snow or cloud.</p>
+<h2>The whole globe</h2>
+<img src="z500.png" alt="Maps of the Z500 forecast 1, 2, 3, 5, 7 and 10 days ahead">
+<img src="t2m.png" alt="Maps of the forecast temperature 2 m above the ground 1, 2, 3, 5, 7 and
+10 days ahead">
+<p>The usual weather is the average over 1979 to 2016. The climate has warmed since then, so
+most places come out a little warmer than usual.</p>
+<h2>How the recent forecasts did</h2>
+<p>Every day, the forecasts from the 10 days before are scored against that day's analysis:
+the root mean squared error, weighted by the area of each grid cell, in m²/s² for Z500 and in
+kelvin for temperature. The test-year columns are what the same network scored over 2017 and
+2018, started from the operational analysis, for comparison.</p>
+<div class="table-wrap"><table><thead><tr><th>Lead (days)</th><th>Forecasts</th><th>Z500 live</th><th>Z500 test years</th><th>T850 live</th><th>T850 test years</th><th>T2M live</th><th>T2M test years</th></tr></thead><tbody><tr><td>1</td><td>2</td><td>72</td><td>79</td><td>0.71</td><td>0.72</td><td>0.84</td><td>0.80</td></tr><tr><td>2</td><td>1</td><td>137</td><td>147</td><td>0.99</td><td>0.97</td><td>1.12</td><td>0.99</td></tr></tbody></table></div>
+<h2>How it works</h2>
+<p>The network learned from 37 years of ERA5, a reconstruction of the global atmosphere. It
+predicts how the atmosphere changes over 6 hours and is fed its own output 40 times for a
+10-day forecast. The code, the training and every score are in the
+<a href="https://github.com/KairavT/weather-forecaster">repository</a>, with the full write-up in its
+<a href="https://github.com/KairavT/weather-forecaster/blob/main/REPORT.md">report</a>.</p>
+<p class="small">Starting data: ECMWF open data, &copy; 2026 European Centre for Medium-Range
+Weather Forecasts (ECMWF), source www.ecmwf.int, licensed under
+<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. It is regridded to 5.625
+degrees before the forecast starts. ECMWF does not accept any liability whatsoever for any error
+or omission in the data, their availability, or for any loss or damage arising from their use.
+The usual weather comes from ERA5, which contains modified Copernicus Climate Change Service
+information 2026. Place names come from <a href="https://www.geonames.org/">GeoNames</a>,
+licensed under <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. Made 12 December 2026 at 01:49
+UTC.</p>
+</main>
+</body>
+</html>
